@@ -1,10 +1,8 @@
 /**
  * =======================================================================
  * MELDINGEN & KLACHTEN
- * - Gmail: label "projecten-001-joure" → regel in Meldingen met status Nieuw (het label blijft op de mail staan;
- *   een mail die al als melding geregistreerd is, wordt herkend aan de Gmail-draad en niet nog eens verwerkt)
- *   (nog geen partij). Doorzetten naar DGV of MVGM gebeurt per melding (Partijen.gs).
- *   Eerst de regel, dan het label: mislukt iets, dan blijft de mail staan.
+ * - Gmail: label "projecten-001-joure" → eerst in het tabblad Post (Post.gs). Daar kies je per bericht:
+ *   klacht (→ melding hier), sociaal, algemeen of geen actie. Doorzetten gebeurt per melding (Partijen.gs).
  * - Handmatig: dialoog "Nieuwe melding…".
  * =======================================================================
  */
@@ -18,7 +16,7 @@ function menuGmailOphalen() {
   vernieuwOverzichtVeilig_();
   const ui = SpreadsheetApp.getUi();
   ui.alert("Gmail verwerkt",
-    (r.verwerkt ? r.verwerkt + " nieuwe melding(en): " + r.ids.join(", ") + ". Ze staan bij 'Te verdelen'; kies per melding DGV of MVGM." : "Geen nieuwe meldingen met het label '" + CONFIG.MELDINGEN.LABEL + "'.") +
+    (r.verwerkt ? r.verwerkt + " nieuw(e) bericht(en): " + r.ids.join(", ") + ". Ze staan in het dashboard bij 'Post'; kies per bericht klacht, sociaal of algemeen." : "Geen nieuwe mail met het label '" + CONFIG.MELDINGEN.LABEL + "'.") +
     "\n" + (reacties ? reacties + " reactie(s) van DGV/MVGM gekoppeld aan meldingen." : "Geen nieuwe reacties van DGV/MVGM.") +
     (r.fouten.length ? "\n\nNiet gelukt:\n" + r.fouten.join("\n") : ""),
     ui.ButtonSet.OK);
@@ -32,75 +30,9 @@ function automatischGmailOphalen() {
   vernieuwOverzichtVeilig_();
 }
 
+/** Sinds 1.14.0 komt mail eerst in Post (Post.gs); daar kies je of het een klacht, sociaal of algemeen is. */
 function haalMeldingenUitGmail_() {
-  const M = CONFIG.MELDINGEN;
-  const lock = LockService.getDocumentLock();
-  if (!lock.tryLock(30000)) return { verwerkt: 0, ids: [], fouten: ["Een andere verwerking is nog bezig."] };
-  const resultaat = { verwerkt: 0, ids: [], fouten: [] };
-  try {
-    const label = gmailLabel_(M.LABEL);
-    const bekend = {};
-    leesTabel_(CONFIG.TABBLADEN.MELDINGEN).forEach(m => { if (m["Gmail-draad"]) bekend[m["Gmail-draad"]] = m["Melding ID"]; });
-
-    // Eén label: ook al verwerkte mails houden het. Daarom per 100 doorbladeren (nieuwste eerst) en alleen
-    // draden nemen die nog niet in Meldingen staan; maximaal 20 nieuwe per keer, maximaal 1000 draden bekijken.
-    const zoekLabel = "label:" + labelZoekvorm_(label.getName());
-    const threads = [];
-    for (let start = 0; start < 1000 && threads.length < 20; start += 100) {
-      const pagina = GmailApp.search(zoekLabel, start, 100);
-      pagina.forEach(t => { if (!bekend[t.getId()] && threads.length < 20) threads.push(t); });
-      if (pagina.length < 100) break;
-    }
-    if (!threads.length) return resultaat;
-
-    const index = huurdersIndex_();
-
-    threads.forEach(thread => {
-      const draadId = thread.getId();
-      try {
-        const berichten = thread.getMessages();
-        const eerste = berichten[0], laatste = berichten[berichten.length - 1];
-        const onderwerp = eerste.getSubject() || "(geen onderwerp)";
-        const ruw = laatste.getPlainBody() || "";
-        const isFwd = isDoorgestuurd_(onderwerp, ruw);
-        const afzender = bepaalAfzender_(laatste, ruw, isFwd);
-        const tekst = haalKlachtTekst_(ruw, isFwd);
-
-        let woning = detecteerWoning_(thread, onderwerp, tekst + "\n" + ruw);
-        let profiel = woning ? index.opWoning[woning] : null;
-        if (!profiel && index.opEmail[afzender.email.toLowerCase()]) {
-          profiel = index.opEmail[afzender.email.toLowerCase()];
-          woning = profiel.woning;
-        }
-        profiel = profiel || { naam: afzender.naam || "Onbekend", email: afzender.email, telefoon: "", huurderId: "" };
-
-        const meldingId = volgendMeldingId_();
-        const datum = eerste.getDate();
-        const fotos = verzamelFotos_(berichten);
-        const map = fotos.length ? bewaarFotos_(meldingId, woning, fotos) : null;
-
-        voegRijToe_(CONFIG.TABBLADEN.MELDINGEN, {
-          "Melding ID": meldingId, "Datum": datum, "Woning": woning ? Number(woning) : "", "Melder": profiel.naam,
-          "Titel": onderwerp.replace(/^\s*((fwd?|doorst|re)\s*:\s*)+/i, "").trim().slice(0, 80),
-          "Categorie": "Onderhoud / Overig", "Omschrijving": tekst.slice(0, 1500),
-          "Prioriteit": "Normaal", "Status": ST.NIEUW,
-          "Afhandeling & notities": datumTekst_(new Date(), "dd-MM-yyyy") + ": uit Gmail (" + afzender.email + ")" + (fotos.length ? ", " + fotos.length + " foto's/bijlagen" : ""),
-          "Bron": "Gmail", "Gmail-draad": draadId, "Foto's": map ? map.getUrl() : ""
-        });
-        sorteerMeldingen_();
-        logRegel_("Melding", woning, profiel.huurderId, meldingId, "Uit Gmail: " + onderwerp + " (van " + afzender.email + ")");
-        thread.moveToArchive();
-        bekend[draadId] = meldingId;
-        resultaat.verwerkt++; resultaat.ids.push(meldingId);
-      } catch (e) {
-        resultaat.fouten.push("• " + thread.getFirstMessageSubject() + ": " + e.message);
-        logRegel_("Fout", "", "", "", "Gmail-melding niet verwerkt (" + thread.getFirstMessageSubject() + "): " + e.message);
-      }
-    });
-    return resultaat;
-  } finally {
-    lock.releaseLock();
-  }
+  return haalPostUitGmail_();
 }
 
 /**

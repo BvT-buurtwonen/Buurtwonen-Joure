@@ -69,29 +69,39 @@ function dashboardSociaalRegel(f) {
  */
 function sociaalUitMelding_(m, s) {
   if (!m["Woning"]) throw new Error("Koppel de melding eerst aan een woning; het sociaal dossier is per woning.");
+  const adres = String(s.mailTekst || "").trim() ? bewonerAdres_(m) : "";
+  const wat = sociaalVastleggen_(m["Woning"], s, "uit melding " + m["Melding ID"], adres, m["Melding ID"]);
+  voegNotitieToe_(m._rij, m, "sociaal deel vastgelegd: " + wat);
+  return wat;
+}
+
+/**
+ * Regel in het sociaal dossier, eventueel met een mail aan de bewoner (sinds 1.13.0; algemeen sinds 1.14.0).
+ * s = {soort, onderwerp, omschrijving, opvolgenOp, mailOnderwerp, mailTekst, mailModus}; herkomst = korte bronvermelding.
+ */
+function sociaalVastleggen_(woning, s, herkomst, adres, meldingId) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   if (!ss.getSheetByName(SOC.TAB)) sociaalMigratie_();
   let gemaild = "";
   const tekst = String(s.mailTekst || "").trim();
   if (tekst) {
-    const aan = bewonerAdres_(m);
+    if (!adres) throw new Error("Van de bewoner van Ulohôf " + woning + " is geen e-mailadres bekend.");
     const versturen = s.mailModus === "versturen";
-    mailBewoner_(aan, String(s.mailOnderwerp || "").trim() || ("Uw bericht – Ulohôf " + m["Woning"]), tekst, versturen);
-    gemaild = (versturen ? "Gemaild aan " : "Concept-mail klaargezet voor ") + aan + ":\n" + tekst;
+    mailBewoner_(adres, String(s.mailOnderwerp || "").trim() || ("Uw bericht – Ulohôf " + woning), tekst, versturen);
+    gemaild = (versturen ? "Gemaild aan " : "Concept-mail klaargezet voor ") + adres + ":\n" + tekst;
   }
   const id = volgendSociaalId_();
   const open = !!s.opvolgenOp || s.soort === "Signaal";
   voegRijToe_(SOC.TAB, {
-    "ID": id, "Datum": new Date(), "Woning": Number(m["Woning"]) || m["Woning"],
+    "ID": id, "Datum": new Date(), "Woning": Number(woning) || woning,
     "Soort": s.soort || (tekst ? "Contact gehad" : "Signaal"), "Onderwerp": s.onderwerp || "",
-    "Omschrijving": String(s.omschrijving).trim() + "\n(uit melding " + m["Melding ID"] + ")" + (gemaild ? "\n— " + gemaild : ""),
+    "Omschrijving": String(s.omschrijving).trim() + (herkomst ? "\n(" + herkomst + ")" : "") + (gemaild ? "\n— " + gemaild : ""),
     "Contactpersoon ID": "", "Contactpersoon": "",
     "Opvolgen op": s.opvolgenOp ? new Date(s.opvolgenOp + "T12:00:00") : "", "Status": open ? "Open" : "Afgesloten",
     "Afgesloten op": "", "Door": Session.getActiveUser().getEmail() || ""
   });
-  voegNotitieToe_(m._rij, m, "sociaal deel vastgelegd als " + id + (tekst ? (s.mailModus === "versturen" ? ", bewoner gemaild" : ", concept-mail aan bewoner") : ""));
-  logRegel_("Sociaal", m["Woning"], "", m["Melding ID"], id + " uit melding" + (s.onderwerp ? " – " + s.onderwerp : ""));
-  return "sociaal punt " + id + " vastgelegd" + (tekst ? (s.mailModus === "versturen" ? " en bewoner gemaild" : " en concept-mail klaargezet") : "");
+  logRegel_("Sociaal", woning, "", meldingId || "", id + " " + (herkomst || "") + (s.onderwerp ? " – " + s.onderwerp : ""));
+  return "sociaal punt " + id + (tekst ? (s.mailModus === "versturen" ? ", bewoner gemaild" : ", concept-mail aan bewoner") : "");
 }
 
 function dashboardSociaalAfsluiten(id, toelichting) {

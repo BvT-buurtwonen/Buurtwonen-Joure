@@ -3,9 +3,18 @@
  * Bij elke nieuwe versie: VERSIE ophogen, regel bovenaan VERSIEGESCHIEDENIS,
  * en zo nodig een migratie (eenmalige aanpassing van tabbladen) toevoegen.
  */
-const VERSIE = "1.13.0";
+const VERSIE = "1.14.0";
 
 const VERSIEGESCHIEDENIS = [
+  {
+    versie: "1.14.0", datum: "2026-11-23",
+    wijzigingen: [
+      "Nieuw tabblad en dashboardtab 'Post': alle mail met het label komt eerst apart binnen, niet meer automatisch als melding",
+      "Per bericht kies je de afhandeling, ook meerdere tegelijk: klacht (één of meer meldingen, meteen doorzetten, ook naar een nieuwe partij), sociaal (dossier + antwoord aan de bewoner), algemeen (notitie + antwoord aan de afzender) of geen actie",
+      "Mail die al binnenkwam als melding maar nog niet behandeld is (status Nieuw, geen partij), wordt bij de update verplaatst naar Post",
+      "Overzicht: 'Aandacht nodig' toont hoeveel berichten er te behandelen zijn"
+    ]
+  },
   {
     versie: "1.13.0", datum: "2026-11-23",
     wijzigingen: [
@@ -388,6 +397,16 @@ const MIGRATIES = {
 
   "1.9.1": function () {
     herclassificeerBijlagen_();
+  },
+
+  "1.14.0": function () {
+    postMigratie_();
+    try {
+      const n = meldingenNaarPost_();
+      if (n) logRegel_("Update", "", "", "", n + " nog niet behandelde Gmail-melding(en) verplaatst naar Post");
+    } catch (e) {
+      logRegel_("Fout", "", "", "", "Meldingen naar Post verplaatsen mislukt: " + e.message);
+    }
   },
 
   "1.12.0": function () {

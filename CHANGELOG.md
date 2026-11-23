@@ -2,6 +2,13 @@
 
 Gegenereerd uit `apps-script/Versie.gs` (VERSIEGESCHIEDENIS).
 
+## 1.14.0 – 2026-11-23
+
+- Nieuw tabblad en dashboardtab 'Post': alle mail met het label komt eerst apart binnen, niet meer automatisch als melding
+- Per bericht kies je de afhandeling, ook meerdere tegelijk: klacht (één of meer meldingen, meteen doorzetten, ook naar een nieuwe partij), sociaal (dossier + antwoord aan de bewoner), algemeen (notitie + antwoord aan de afzender) of geen actie
+- Mail die al binnenkwam als melding maar nog niet behandeld is (status Nieuw, geen partij), wordt bij de update verplaatst naar Post
+- Overzicht: 'Aandacht nodig' toont hoeveel berichten er te behandelen zijn
+
 ## 1.13.0 – 2026-11-23
 
 - Niet elke mail is een klacht: bij een nieuwe melding kies je bovenaan 'Klacht / melding', 'Alleen sociaal', 'Geen actie' (label eraf, mail blijft) of 'Mail verwijderen' (naar de prullenbak)

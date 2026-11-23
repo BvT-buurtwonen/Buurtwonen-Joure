@@ -1,9 +1,13 @@
 # Zet de code uit apps-script/ in het Apps Script-project van Buurtwonen Joure en werkt het dashboard bij.
-# Starten: vanuit de sheet (🏠 Buurtwonen Joure → ⬇️ Bijwerken vanuit GitHub…) of hier via Actions → Run workflow.
+# Start vanzelf zodra er een wijziging in apps-script/ op main komt (samenvoegen van een pull request = installeren).
+# Handmatig kan ook: vanuit de sheet (🏠 Buurtwonen Joure → ⬇️ Bijwerken vanuit GitHub…) of hier via Actions → Run workflow.
 # Nodig (Settings → Secrets and variables → Actions): CLASPRC_JSON (inlog clasp) en SCRIPT_ID.
 name: Installeren in Google
 
 on:
+  push:
+    branches: [main]
+    paths: ["apps-script/**"]
   workflow_dispatch:
     inputs:
       opmerking:

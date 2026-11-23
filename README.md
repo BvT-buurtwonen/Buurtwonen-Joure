@@ -22,9 +22,10 @@ woningen, huurders en contracten, meldingen naar DGV en MVGM, huurbetalingen, so
 2. Verhoog `VERSIE` in `apps-script/Versie.gs` en zet bovenaan `VERSIEGESCHIEDENIS` een regel met dezelfde versie, de datum en de wijzigingen.
 3. Wijzigt er iets in de sheet (nieuw tabblad, kolom, gegevens)? Voeg een migratie toe in `MIGRATIES` (Versie.gs). Een migratie moet veilig opnieuw kunnen draaien.
 4. Maak de update: `python3 tools/maak_update.py apps-script uit` → `uit/BuurtwonenJoure-update-X.Y.Z.dat`.
-5. Commit en push naar `main`. **Installeren (zonder pc):**
-   - vanuit de sheet: menu 🏠 Buurtwonen Joure → **⬇️ Bijwerken vanuit GitHub…** → *Installeren*; of
-   - vanaf elk apparaat in GitHub: **Actions → Installeren in Google → Run workflow**.
+5. Commit en push naar `main` (of voeg de pull request samen). **Installeren gaat dan vanzelf**: elke wijziging in
+   `apps-script/` op `main` start de workflow *Installeren in Google*. Herlaad daarna de sheet en het dashboard.
+   Handmatig opnieuw installeren kan nog via de sheet (🏠 Buurtwonen Joure → **⬇️ Bijwerken vanuit GitHub…**)
+   of in GitHub via **Actions → Installeren in Google → Run workflow**.
 
    De workflow `.github/workflows/installeren.yml` maakt een back-up van de huidige code (artifact bij de run),
    zet `apps-script/` met clasp in Google en werkt het dashboard bij. Migraties draaien bij het herladen van de sheet.

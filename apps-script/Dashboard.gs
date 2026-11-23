@@ -59,15 +59,64 @@ function schoon_(o) {
   return o;
 }
 
+/** Volledige, verse gegevens voor het dashboard; ververst ook de cache. */
 function dashboardGegevens() {
   vereisBeheerder_();
   voerMigratiesUit_();
+  const d = bouwDashboardGegevens_();
+  try { bewaarDashboardCache_(d); } catch (e) { console.warn("Cache niet bewaard: " + e); }
+  return d;
+}
+
+/** Snel openen: de laatst bewaarde gegevens uit de cache (het dashboard haalt daarna op de achtergrond verse gegevens). */
+function dashboardGegevensSnel() {
+  vereisBeheerder_();
+  const c = leesDashboardCache_();
+  if (c) { c.gebruiker = Session.getActiveUser().getEmail() || ""; c.uitCache = true; return c; }
+  return dashboardGegevens();
+}
+
+const DASH_CACHE_ = { SLEUTEL: "dashboard_v1", STUK: 90000, DUUR: 21600 };
+
+function bewaarDashboardCache_(d) {
+  const tekst = JSON.stringify(d);
+  const delen = {}, n = Math.ceil(tekst.length / DASH_CACHE_.STUK);
+  for (let i = 0; i < n; i++) delen[DASH_CACHE_.SLEUTEL + "_" + i] = tekst.substr(i * DASH_CACHE_.STUK, DASH_CACHE_.STUK);
+  delen[DASH_CACHE_.SLEUTEL + "_n"] = String(n) + "|" + huidigeVersie_();
+  CacheService.getScriptCache().putAll(delen, DASH_CACHE_.DUUR);
+}
+
+function leesDashboardCache_() {
+  const cache = CacheService.getScriptCache();
+  const kop = cache.get(DASH_CACHE_.SLEUTEL + "_n");
+  if (!kop) return null;
+  const [n, versie] = kop.split("|");
+  if (versie !== huidigeVersie_()) return null;                     // na een update altijd vers
+  const sleutels = []; for (let i = 0; i < Number(n); i++) sleutels.push(DASH_CACHE_.SLEUTEL + "_" + i);
+  const delen = cache.getAll(sleutels);
+  if (sleutels.some(k => delen[k] === undefined || delen[k] === null)) return null;
+  try { return JSON.parse(sleutels.map(k => delen[k]).join("")); } catch (e) { return null; }
+}
+
+/** Alleen de laatste n regels van een tabblad (het logboek groeit; niet alles inlezen). */
+function leesLaatste_(naam, n) {
+  const blad = blad_(naam);
+  const laatste = blad.getLastRow();
+  if (laatste <= CONFIG.KOPRIJ) return [];
+  const kop = koppen_(blad);
+  const van = Math.max(CONFIG.KOPRIJ + 1, laatste - n + 1);
+  return blad.getRange(van, 1, laatste - van + 1, kop.length).getValues().map((r, i) => {
+    const o = { _rij: van + i }; kop.forEach((k, j) => { if (k) o[k] = r[j]; }); return o;
+  });
+}
+
+function bouwDashboardGegevens_() {
   const T = CONFIG.TABBLADEN;
   const woningen = leesTabel_(T.WONINGEN).filter(w => w["Nr"] !== "" && w["Nr"] !== null);
   const huurders = leesTabel_(T.HUURDERS).filter(h => h["Huurder ID"]);
   const contracten = leesTabel_(T.CONTRACTEN).filter(c => c["Contract ID"] && c["Woning"] !== "");
   const meldingen = leesTabel_(T.MELDINGEN).filter(m => m["Melding ID"]).map(m => Object.assign(m, { opvolgenNu: !!moetOpvolgen_(m) }));
-  const log = leesTabel_(T.LOG).filter(l => l["Tijdstip"]).slice(-300);
+  const log = leesLaatste_(T.LOG, 300).filter(l => l["Tijdstip"]);
   return schoon_({
     versie: huidigeVersie_(),
     gegenereerd: new Date(),

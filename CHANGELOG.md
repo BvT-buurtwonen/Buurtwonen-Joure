@@ -2,6 +2,12 @@
 
 Gegenereerd uit `apps-script/Versie.gs` (VERSIEGESCHIEDENIS).
 
+## 1.9.2 – 2026-11-23
+
+- Dashboard opent veel sneller: de laatst bekende gegevens komen direct uit een cache en worden daarna op de achtergrond ververst
+- Script en gegevens worden tegelijk opgehaald in plaats van na elkaar
+- Het logboek wordt niet meer helemaal ingelezen, alleen de laatste 300 regels
+
 ## 1.9.1 – 2026-11-23
 
 - Documenten: bijlagen bij de huurovereenkomst (plattegrond, WWS-telling, algemene bepalingen, toelichting e.d.) krijgen het soort 'Bijlage contract' en worden niet meer door Gemini als contract uitgelezen

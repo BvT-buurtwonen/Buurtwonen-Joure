@@ -200,6 +200,12 @@ tr.klik:hover td{background:#F7FAFD}
     d.style.cssText = 'background:#b00020;color:#fff;padding:12px;margin:0;white-space:pre-wrap;font:13px monospace';
     d.textContent = t; document.body.insertBefore(d, document.body.firstChild);
   }
+  // gegevens tegelijk met het script ophalen (scheelt een rondgang)
+  window.__eersteBezig = true;
+  google.script.run
+    .withSuccessHandler(function (d) { window.__eersteBezig = false; window.__eersteData = d; if (window.__opEerste) { var f = window.__opEerste; window.__opEerste = null; window.__eersteData = null; f(d); } })
+    .withFailureHandler(function () { window.__eersteBezig = false; if (window.__opEerste) { var f = window.__opEerste; window.__opEerste = null; f(null); } })
+    .dashboardGegevensSnel();
   google.script.run
     .withSuccessHandler(function (code) {
       try { new Function(code); } catch (e) { toon('Dashboardscript fout: ' + e.message); return; }

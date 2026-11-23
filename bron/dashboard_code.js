@@ -60,9 +60,29 @@ function laadLogo() {
 }
 async function laad(stil) {
   if (!stil) laden(true, 'Gegevens ophalen…');
-  try { D = await server('dashboardGegevens'); verwerk(); }
+  try {
+    let d = null;
+    if (!stil) {
+      // de huls heeft de gegevens al tegelijk met het script opgevraagd
+      if (window.__eersteData) d = window.__eersteData;
+      else if (window.__eersteBezig) d = await new Promise(r => { window.__opEerste = r; });
+      window.__eersteData = null; window.__eersteBezig = false;
+    }
+    if (!d) d = await server(stil ? 'dashboardGegevens' : 'dashboardGegevensSnel');
+    D = d; verwerk();
+    if (d.uitCache) { laden(false); vernieuwOpAchtergrond(); }
+  }
   catch (e) { toast('Laden mislukt: ' + e.message, true); }
   finally { laden(false); }
+}
+async function vernieuwOpAchtergrond() {
+  const st = $('#stand'); if (st) st.textContent = st.textContent + ' · bijwerken…';
+  try {
+    const d = await server('dashboardGegevens');
+    D = d;
+    if ($('#venster') && $('#venster').style.display === 'block') return;   // invulscherm open: niet storen
+    verwerk();
+  } catch (e) { if (st) st.textContent = st.textContent.replace(' · bijwerken…', ''); }
 }
 function verwerk() {
   index();
@@ -532,8 +552,6 @@ $('#kGmail').onclick = async () => {
     toast((x.verwerkt ? x.verwerkt + ' nieuwe melding(en) bij Te verdelen: ' + x.ids.join(', ') + '. ' : 'Geen nieuwe meldingen. ') + (x.reacties ? x.reacties + ' reactie(s) van DGV/MVGM gekoppeld.' : 'Geen nieuwe reacties.') + (x.fouten.length ? ' Niet gelukt: ' + x.fouten.join(' ') : ''), x.fouten.length > 0);
   } catch (e) { toast(e.message, true); } finally { laden(false); }
 };
-laad();
-laadLogo();
 
 
 /* ================================================================ SOCIAAL DOSSIER */
@@ -732,3 +750,7 @@ function maakIncassoScherm(doos, naOpslaan) {
       .boekIncasso(g.map(function (r) { return { nr: r.nr, bedrag: r.bedrag, maand: r.maand, iban: r.iban, kenmerk: r.kenmerk, naam: r.naam }; }), A.datum);
   };
 }
+
+/* ================================================================ start (als laatste: alle functies en constanten bestaan dan) */
+laad();
+laadLogo();

@@ -3,9 +3,17 @@
  * Bij elke nieuwe versie: VERSIE ophogen, regel bovenaan VERSIEGESCHIEDENIS,
  * en zo nodig een migratie (eenmalige aanpassing van tabbladen) toevoegen.
  */
-const VERSIE = "1.9.1";
+const VERSIE = "1.9.2";
 
 const VERSIEGESCHIEDENIS = [
+  {
+    versie: "1.9.2", datum: "2026-11-23",
+    wijzigingen: [
+      "Dashboard opent veel sneller: de laatst bekende gegevens komen direct uit een cache en worden daarna op de achtergrond ververst",
+      "Script en gegevens worden tegelijk opgehaald in plaats van na elkaar",
+      "Het logboek wordt niet meer helemaal ingelezen, alleen de laatste 300 regels"
+    ]
+  },
   {
     versie: "1.9.1", datum: "2026-11-23",
     wijzigingen: [

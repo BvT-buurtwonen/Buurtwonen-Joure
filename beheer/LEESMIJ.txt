@@ -1,0 +1,38 @@
+BUURTWONEN JOURE - BEHEER (complex Ulohôf)
+==========================================
+
+Met deze map installeer je nieuwe versies van het script van
+Buurtwonen Joure met een dubbelklik op je bureaublad.
+Dit staat volledig los van het Gebouwdossier en zijn beheermap:
+eigen map, eigen inlog, eigen snelkoppeling, eigen updatebestanden.
+
+EENMALIG
+1. Pak deze map uit op een eigen plek (niet in de map van het Gebouwdossier).
+2. Dubbelklik 1_installeren.cmd.
+   - Bij "Kan de uitgever niet bevestigen": klik Uitvoeren.
+   - Log in met het Google-account van de Joure-sheet en klik Toestaan.
+   - Plak de Script-ID (Joure-sheet -> Extensies -> Apps Script -> Projectinstellingen).
+   - Er komt een snelkoppeling "Buurtwonen Joure bijwerken" op je bureaublad.
+
+NIEUWE VERSIE
+1. Zet het bestand BuurtwonenJoure-update-x.y.z.dat op je bureaublad of in Downloads.
+2. Dubbelklik "Buurtwonen Joure bijwerken".
+3. Controleer versie en wijzigingen en typ j.
+4. Herlaad de Joure-sheet (F5) en kies Buurtwonen Joure -> Versie-informatie.
+
+DASHBOARD
+Bij de eerste update met dashboard vraagt het venster "Nu publiceren als web-app?".
+Typ j: er komt een snelkoppeling "Buurtwonen Joure dashboard" op je bureaublad.
+Daarna wordt het dashboard bij elke update automatisch bijgewerkt.
+
+TERUG NAAR EEN VORIGE VERSIE
+Dubbelklik 3_terugzetten.cmd en kies een back-up (map backups).
+
+GOED OM TE WETEN
+- Alleen bestanden met de naam BuurtwonenJoure-update-*.dat en het product
+  "buurtwonen-joure" worden opgepakt. Bestanden van het Gebouwdossier
+  (Gebouwdossier_code_*.zip) worden nooit aangeraakt.
+- Het controlegetal weigert beschadigde of aangepaste bestanden.
+- Voor elke installatie wordt de huidige code bewaard in de map backups.
+- Nodig: Node.js en de Apps Script API aan op
+  https://script.google.com/home/usersettings (voor het account van de Joure-sheet).

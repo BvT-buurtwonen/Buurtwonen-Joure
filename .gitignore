@@ -1,0 +1,12 @@
+uit/
+*.dat
+*.csv
+*.xlsx
+__pycache__/
+beheer/tools/
+beheer/src/
+beheer/backups/
+beheer/updates/
+node_modules/
+.clasp.json
+.clasprc.json

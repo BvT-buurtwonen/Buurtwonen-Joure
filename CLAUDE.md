@@ -1,0 +1,11 @@
+# Werkafspraken voor AI-assistenten in deze repository
+
+- Dit is **Buurtwonen Joure** (complex Ulohôf). Houd het **strikt gescheiden** van het Gebouwdossier
+  (`buurtzorg-gebouwdossier`): geen code, namen, mappen, web-apps of updatebestanden mengen.
+- Taal: Nederlands in code-commentaar, menu's, meldingen en documentatie.
+- Volg de regels in README.md ("Regels voor de code"), vooral: geen JavaScript met HTML-fragmenten in `.html`-bestanden.
+- Dashboard wijzigen: bewerk `bron/dashboard_code.js` of `bron/dashboard_pagina.html` en draai `python3 tools/bouw_dashboard.py`.
+- Elke wijziging die de gebruiker installeert: `VERSIE` + bovenste regel in `VERSIEGESCHIEDENIS` (Versie.gs) ophogen,
+  zo nodig een migratie toevoegen, `CHANGELOG.md` bijwerken en een `.dat` maken met `tools/maak_update.py`.
+- Test schermen bij voorkeur in een echte browser met nagebootste `google.script.run` voordat je een update levert.
+- Persoonsgegevens van huurders (exports, CSV's, sheets) horen niet in deze repository.

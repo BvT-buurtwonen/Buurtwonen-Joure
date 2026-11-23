@@ -1,0 +1,734 @@
+
+/* ================================================================ basis */
+let D = null, tab = 'overzicht';
+const UI = { sFilter: 'Open', sZoek: '', mWeergave: 'bord', mFilter: 'Open', mZoek: '', wZoek: '', wFilter: 'Alle', cFilter: 'Lopend', cZoek: '', lZoek: '', sort: {} };
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const eur = n => (n == null || n === '' || isNaN(n)) ? '–' : '€ ' + Number(n).toLocaleString('nl-NL', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+const eur2 = n => (n == null || n === '' || isNaN(n)) ? '–' : '€ ' + Number(n).toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const dat = s => { if (!s) return ''; const p = String(s).split('-'); return p.length === 3 ? p[2].slice(0,2) + '-' + p[1] + '-' + p[0] : String(s); };
+const dagenSinds = s => { if (!s) return null; const d = new Date(String(s).slice(0,10) + 'T00:00:00'); return Math.floor((Date.now() - d) / 864e5); };
+const sk = s => String(s || '').split(' ')[0];
+const badge = s => s ? `<span class="badge b-${esc(sk(s))}">${esc(s)}</span>` : '';
+const tel = t => t ? `<a href="tel:${esc(String(t).replace(/\s/g,''))}">${esc(t)}</a>` : '';
+const mail = m => m ? `<a href="mailto:${esc(m)}">${esc(m)}</a>` : '';
+
+function toast(t, fout) { const el = $('#toast'); el.textContent = t; el.className = 'toast' + (fout ? ' fout' : ''); el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.display = 'none', 4500); }
+function laden(aan, tekst) { $('#laden').style.display = aan ? 'flex' : 'none'; if (tekst) $('#laden div:last-child').textContent = tekst; }
+function server(fn, ...args) {
+  return new Promise((ok, nok) => google.script.run.withSuccessHandler(ok).withFailureHandler(e => nok(e)) [fn](...args));
+}
+
+/* ================================================================ afgeleide gegevens */
+function index() {
+  const H = {}; D.huurders.forEach(h => H[h['Huurder ID']] = h);
+  const actief = c => c['Status'] === 'Verhuurd' || c['Status'] === 'Opgezegd';
+  const perWoning = {};
+  D.woningen.forEach(w => perWoning[w['Nr']] = { w, contract: null, contracten: [], meldingen: [], open: 0 });
+  D.contracten.forEach(c => {
+    const p = perWoning[c['Woning']]; if (!p) return;
+    p.contracten.push(c); if (actief(c)) p.contract = c;
+  });
+  D.meldingen.forEach(m => { const p = perWoning[m['Woning']]; if (p) { p.meldingen.push(m); if (m['Status'] !== 'Afgehandeld') p.open++; } });
+  D.H = H; D.W = perWoning;
+}
+const persoon = id => D.H[id] || null;
+const naamVan = h => h ? (h['Volledige naam'] || h['Achternaam'] || '') : '';
+const isOpen = m => m['Status'] !== 'Afgehandeld';
+const wonen = () => D.woningen.filter(w => w['Functie'] === 'Wonen');
+
+function huidigeMaandIndex() {
+  const n = new Date(), k = n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0');
+  return D.betalingen.maanden.findIndex(m => String(m).slice(0, 7) === k);
+}
+function eersteBetaling(nr) {
+  const r = D.betalingen.rijen.find(x => x.nr == nr); if (!r) return null;
+  const i = r.bedragen.findIndex(v => v != null && v !== 0);
+  return i >= 0 ? String(D.betalingen.maanden[i]).slice(0, 10) : null;
+}
+function contractActiefIn(nr, maand) { // maand = 'yyyy-MM-01'; zonder ingangsdatum telt de eerste betaalde maand als start
+  const begin = maand, eind = maand.slice(0, 8) + '31';
+  return (D.W[nr] ? D.W[nr].contracten : []).some(c => {
+    const start = c['Ingangsdatum'] || eersteBetaling(nr);
+    return start && start <= eind && (!c['Einddatum / opzegdatum'] || c['Einddatum / opzegdatum'] >= begin);
+  });
+}
+
+/* ================================================================ laden */
+function laadLogo() {
+  google.script.run.withSuccessHandler(b => { if (b) document.getElementById('logoImg').src = 'data:image/png;base64,' + b; }).dashboardLogo();
+}
+async function laad(stil) {
+  if (!stil) laden(true, 'Gegevens ophalen…');
+  try { D = await server('dashboardGegevens'); verwerk(); }
+  catch (e) { toast('Laden mislukt: ' + e.message, true); }
+  finally { laden(false); }
+}
+function verwerk() {
+  index();
+  const g = new Date(D.gegenereerd + 'T00:00:00');
+  $('#stand').textContent = 'Versie ' + D.versie + ' · bijgewerkt ' + new Date().toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }) + (D.gebruiker ? ' · ' + D.gebruiker : '') + (D.uitvoerder ? ' · mail vanuit ' + (D.verzendtAlsJoure ? 'joure@buurtwonen.nl' + (D.uitvoerder !== 'joure@buurtwonen.nl' ? ' (namens ' + D.uitvoerder + ')' : '') : D.uitvoerder) : '');
+  let w = document.getElementById('waarschuwing');
+  if (!D.verzendtAlsJoure) {
+    if (!w) { w = document.createElement('div'); w.id = 'waarschuwing'; w.style.cssText = 'background:var(--rood);color:#fff;padding:10px 24px;font-weight:600'; document.querySelector('nav').after(w); }
+    w.textContent = 'Let op: e-mail versturen is geblokkeerd. Voeg in de Gmail van ' + D.uitvoerder + ' het adres joure@buurtwonen.nl toe als "Verzenden als" (Instellingen > Accounts > E-mail verzenden als). De bevestigingscode komt binnen in de joure-mailbox.';
+  } else if (w) { w.remove(); }
+  $('#kSheet').href = D.sheetUrl;
+  const socOpen = soc().regels.filter(r => r['Status'] === 'Open').length;
+  $('#tSoc').textContent = socOpen; $('#tSoc').classList.toggle('verborgen', !socOpen);
+  const open = D.meldingen.filter(isOpen).length;
+  $('#tOpen').textContent = open; $('#tOpen').classList.toggle('verborgen', !open);
+  teken();
+}
+function teken() {
+  ({ overzicht: tOverzicht, woningen: tWoningen, meldingen: tMeldingen, sociaal: tSociaal, contracten: tContracten, financieel: tFinancieel, logboek: tLogboek })[tab]();
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  tab = b.dataset.tab;
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('actief', x === b));
+  document.querySelectorAll('main section').forEach(s => s.classList.toggle('verborgen', s.id !== 'tab-' + tab));
+  teken();
+});
+
+/* ================================================================ OVERZICHT */
+function plattegrond() {
+  const BG = { 1:[1,1],2:[1,2],3:[1,3],4:[1,4],5:[1,5],13:[6,2],12:[6,3],11:[6,4],10:[6,5],6:[2,6],7:[3,6],8:[4,6],9:[5,6] };
+  const EV = {}; Object.entries(BG).forEach(([n, p]) => { const m = { 1:14,2:15,3:16,4:17,5:18,13:26,12:25,11:24,10:23,6:19,7:20,8:21,9:22 }[n]; if (m) EV[m] = p; });
+  const vak = (nr, [k, r]) => {
+    const p = D.W[nr]; if (!p) return '';
+    const w = p.w, st = w['Status'] || 'Leeg', c = p.contract;
+    const naam = w['Functie'] !== 'Wonen' ? 'Ontmoetingsruimte' : (c ? (naamVan(persoon(c['Hoofdhuurder ID'])) ? (persoon(c['Hoofdhuurder ID'])['Achternaam']) : (w['Huidige huurder'] || '—')) : '—');
+    return `<div class="vak st-${esc(sk(st))}" style="grid-column:${k};grid-row:${r}" onclick="openWoning(${nr})" title="Ulohôf ${nr}">
+      <div class="n">Ulohôf ${nr}</div><div class="h">${esc(naam)}</div><div class="s">${esc(st)}</div>
+      ${p.open ? `<span class="stip" title="${p.open} open melding(en)">${p.open}</span>` : ''}</div>`;
+  };
+  const vd = (titel, kaart, liftTekst, binnen) => `<div class="vd"><h3>${titel}</h3><div class="plan">
+      ${Object.entries(kaart).map(([n, p]) => vak(Number(n), p)).join('')}
+      <div class="binnen">${binnen}</div><div class="lift" style="grid-column:6;grid-row:6">${liftTekst}</div></div></div>`;
+  return `<div class="verdiepingen">${vd('BEGANE GROND', BG, 'ENTREE<br>+ LIFT', 'binnentuin')}${vd('EERSTE VERDIEPING', EV, 'LIFT', 'vide / galerij')}</div>
+    <div class="legenda">${[['Verhuurd','var(--groen-bg)'],['Opgezegd','var(--oranje-bg)'],['Leeg','var(--rood-bg)'],['Optie','var(--lblauw-bg)'],['Gem. ruimte','var(--grijs-bg)']].map(([t,c]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}
+    <span><i style="background:var(--rood);border-radius:50%"></i>open melding</span></div>`;
+}
+
+function aandachtspunten() {
+  const uit = [];
+  D.meldingen.filter(m => isOpen(m) && m['Prioriteit'] === 'Spoed').forEach(m =>
+    uit.push({ ico: '🚨', bg: 'var(--rood-bg)', t: `Spoed: ${m['Titel'] || m['Categorie']}`, s: `Ulohôf ${m['Woning']} · ${m['Melding ID']} · ${dagenSinds(m['Datum'])} dagen open`, k: `openMelding('${m['Melding ID']}')` }));
+  D.meldingen.filter(m => isOpen(m) && m['Prioriteit'] !== 'Spoed' && !m.opvolgenNu && dagenSinds(m['Datum']) > 14).forEach(m =>
+    uit.push({ ico: '⏳', bg: 'var(--oranje-bg)', t: `${dagenSinds(m['Datum'])} dagen open: ${m['Titel'] || m['Categorie']}`, s: `Ulohôf ${m['Woning']} · ${m['Melding ID']} · ${m['Status']}`, k: `openMelding('${m['Melding ID']}')` }));
+  D.meldingen.filter(m => m.opvolgenNu).forEach(m =>
+    uit.push({ ico: '🔔', bg: 'var(--rood-bg)', t: `Opvolgen bij ${m['Partij']}: ${m['Titel'] || m['Categorie']}`, s: `Ulohôf ${m['Woning']} · ${m['Melding ID']} · termijn verstreken ${dat(m['Opvolgen op'])}${m['Herinneringen'] ? ' · ' + m['Herinneringen'] + '× herinnerd' : ''}`, k: `openMelding('${m['Melding ID']}')` }));
+  const verdelen = D.meldingen.filter(m => isOpen(m) && !m['Partij'] && m['Status'] !== 'Gereed – controleren');
+  if (verdelen.length) uit.push({ ico: '📨', bg: 'var(--oranje-bg)', t: `${verdelen.length} melding(en) nog doorzetten naar DGV of MVGM`, s: verdelen.map(m => m['Melding ID'] + ' (Ulohôf ' + m['Woning'] + ')').join(', '), k: `gaNaar('meldingen')` });
+  D.contracten.filter(c => c['Status'] === 'Opgezegd').forEach(c =>
+    uit.push({ ico: '📤', bg: 'var(--oranje-bg)', t: `Opgezegd per ${dat(c['Einddatum / opzegdatum'])}`, s: `Ulohôf ${c['Woning']} · ${c['Huurder']}`, k: `openWoning(${c['Woning']})` }));
+  const zonder = D.contracten.filter(c => (c['Status'] === 'Verhuurd' || c['Status'] === 'Opgezegd') && !c['Ingangsdatum']);
+  if (zonder.length) uit.push({ ico: '📝', bg: 'var(--lblauw-bg)', t: `${zonder.length} contracten zonder ingangsdatum`, s: 'Ulohôf ' + zonder.map(c => c['Woning']).join(', '), k: `gaNaar('contracten')` });
+  soc().regels.filter(r => r['Status'] === 'Open' && r['Opvolgen op'] && dagenSinds(r['Opvolgen op']) >= 0).forEach(r =>
+    uit.push({ ico: '🤝', bg: 'var(--lblauw-bg)', t: `Sociaal opvolgen: ${r['Onderwerp'] || r['Soort']}`, s: `Ulohôf ${r['Woning']} · ${r['ID']} · opvolgen ${dat(r['Opvolgen op'])}${r['Contactpersoon'] ? ' · ' + r['Contactpersoon'] : ''}`, k: `openWoning(${Number(r['Woning'])})` }));
+  const mi = huidigeMaandIndex();
+  if (mi >= 0 && new Date().getDate() >= 5) {
+    const mnd = D.betalingen.maanden[mi];
+    const mist = D.betalingen.rijen.filter(r => contractActiefIn(r.nr, mnd) && (r.bedragen[mi] == null || r.bedragen[mi] < r.perMaand));
+    if (mist.length) uit.push({ ico: '💶', bg: 'var(--rood-bg)', t: `${mist.length}× huur deze maand nog niet (volledig) ontvangen`, s: 'Ulohôf ' + mist.map(r => r.nr).join(', '), k: `gaNaar('financieel')` });
+  }
+  return uit;
+}
+
+function tOverzicht() {
+  const W = wonen(), n = W.length;
+  const verhuurd = W.filter(w => w['Status'] === 'Verhuurd' || w['Status'] === 'Opgezegd').length;
+  const leeg = W.filter(w => w['Status'] === 'Leeg' || w['Status'] === 'Optie').length;
+  const open = D.meldingen.filter(isOpen), spoed = open.filter(m => m['Prioriteit'] === 'Spoed').length;
+  const oud = open.filter(m => dagenSinds(m['Datum']) > 14).length;
+  const F = D.financieel || {};
+  const mi = huidigeMaandIndex();
+  let ontv = null, teOntv = null;
+  if (mi >= 0) {
+    ontv = D.betalingen.rijen.reduce((s, r) => s + (r.bedragen[mi] || 0), 0);
+    teOntv = D.betalingen.rijen.filter(r => contractActiefIn(r.nr, D.betalingen.maanden[mi])).reduce((s, r) => s + r.perMaand, 0);
+  }
+  const punten = aandachtspunten();
+  const recent = D.log.slice().reverse().slice(0, 8);
+  $('#tab-overzicht').innerHTML = `
+    <div class="kpis">
+      <div class="kpi groen"><div class="l">Bezetting</div><div class="w">${verhuurd} / ${n}</div><div class="t">${leeg ? leeg + ' leeg of optie' : 'volledig verhuurd'}</div><div class="balk"><i style="width:${n ? Math.round(verhuurd / n * 100) : 0}%"></i></div></div>
+      <div class="kpi ${open.length ? 'rood' : 'groen'}"><div class="l">Open meldingen</div><div class="w">${open.length}</div><div class="t">${open.filter(m => !m['Partij']).length} te verdelen · ${open.filter(m => m.opvolgenNu).length} opvolgen · ${spoed} spoed</div></div>
+      <div class="kpi"><div class="l">Huursom p/m</div><div class="w">${eur(F.huursom)}</div><div class="t">bij volledige verhuur ${eur(F.huursomVol)}</div></div>
+      <div class="kpi ${F.marge < 0 ? 'rood' : 'groen'}"><div class="l">Marge p/m</div><div class="w">${eur(F.marge)}</div><div class="t">na MLA-huur en servicekosten</div></div>
+      <div class="kpi ${ontv != null && teOntv && ontv < teOntv ? 'oranje' : 'groen'}"><div class="l">Ontvangen deze maand</div><div class="w">${eur(ontv)}</div><div class="t">${teOntv != null ? 'van ' + eur(teOntv) : 'maand niet in overzicht'}</div></div>
+    </div>
+    <div class="kaart"><h2>Plattegrond <span class="rechts">klik op een woning voor details</span></h2>${plattegrond()}</div>
+    <div class="raster">
+        <div class="kaart"><h2>Aandacht nodig <span class="rechts">${punten.length}</span></h2>
+          ${punten.length ? `<ul class="lijst">${punten.map(p => `<li class="klik" onclick="${p.k}"><span class="ico" style="background:${p.bg}">${p.ico}</span><span class="tx"><b>${esc(p.t)}</b><small>${esc(p.s)}</small></span></li>`).join('')}</ul>` : '<div class="leeg">Niets dat aandacht vraagt 🎉</div>'}
+        </div>
+        <div class="kaart"><h2>Recente activiteit</h2>
+          ${recent.length ? `<ul class="lijst">${recent.map(l => `<li><span class="ico" style="background:var(--vlak)">${({ Melding: '🛠️', Update: '⬆️', Fout: '⚠️', Notitie: '📝' })[l['Soort']] || '•'}</span><span class="tx"><b>${esc(String(l['Tekst']).slice(0, 110))}</b><small>${dat(l['Tijdstip'])}${l['Woning'] ? ' · Ulohôf ' + esc(l['Woning']) : ''}${l['Melding ID'] ? ' · ' + esc(l['Melding ID']) : ''}</small></span></li>`).join('')}</ul>` : '<div class="leeg">Nog geen activiteit</div>'}
+        </div>
+    </div>`;
+}
+function gaNaar(t) { document.querySelector(`nav button[data-tab="${t}"]`).click(); }
+
+/* ================================================================ WONINGEN */
+function tWoningen() {
+  const z = UI.wZoek.toLowerCase();
+  const filters = ['Alle', 'Verhuurd', 'Opgezegd', 'Leeg', 'Open meldingen'];
+  const lijst = D.woningen.filter(w => {
+    const p = D.W[w['Nr']];
+    if (UI.wFilter === 'Open meldingen' && !p.open) return false;
+    if (['Verhuurd', 'Opgezegd', 'Leeg'].includes(UI.wFilter) && w['Status'] !== UI.wFilter) return false;
+    const h = p.contract ? naamVan(persoon(p.contract['Hoofdhuurder ID'])) : '';
+    return !z || (String(w['Nr']) + ' ' + h + ' ' + (w['Kenmerken'] || '')).toLowerCase().includes(z);
+  });
+  $('#tab-woningen').innerHTML = `
+    <div class="werkbalk">${filters.map(f => `<button class="chip ${UI.wFilter === f ? 'actief' : ''}" onclick="UI.wFilter='${f}';tWoningen()">${f}</button>`).join('')}
+      <input class="zoek" placeholder="Zoek op nummer, naam of kenmerk…" value="${esc(UI.wZoek)}" oninput="UI.wZoek=this.value;tWoningen();this.focus();this.setSelectionRange(this.value.length,this.value.length)"></div>
+    <div class="woningen">${lijst.map(w => {
+      const p = D.W[w['Nr']], c = p.contract, h = c ? persoon(c['Hoofdhuurder ID']) : null;
+      return `<div class="wk" onclick="openWoning(${w['Nr']})">
+        <div class="top"><h4>Ulohôf ${esc(w['Nr'])}</h4>${badge(w['Status'])}</div>
+        <div class="naam">${esc(w['Functie'] !== 'Wonen' ? 'Gemeenschappelijke ruimte' : (h ? naamVan(h) : '—'))}</div>
+        <div class="klein">${esc(w['GO m²'])} m² · ${esc(w['Hoek/Tussen'])} · ${w['Etage'] === 'BG' ? 'begane grond' : '1e verdieping'} · blok ${esc(w['Blok'])}</div>
+        <div class="klein">${c ? eur2(c['Totaal p/m']) + ' p/m' : eur2((w['Kale huur'] || 0) + (w['Servicekosten'] || 0)) + ' p/m'}${h && h['Telefoon'] ? ' · ☎ ' + esc(h['Telefoon']) : ''}</div>
+        ${p.open ? `<div class="klein" style="color:var(--rood);font-weight:600;margin-top:4px">🛠️ ${p.open} open melding(en)</div>` : ''}
+      </div>`;
+    }).join('') || '<div class="leeg">Geen woningen gevonden</div>'}</div>`;
+}
+
+function openPaneel(html) { $('#paneel').innerHTML = html; $('#paneel').classList.add('open'); $('#scherm').style.display = 'block'; }
+function sluitAlles() { $('#paneel').classList.remove('open'); $('#venster').style.display = 'none'; $('#scherm').style.display = 'none'; }
+$('#scherm').onclick = sluitAlles;
+document.addEventListener('keydown', e => { if (e.key === 'Escape') sluitAlles(); });
+
+function docBlok(nr) {
+  const docs = (D.documenten || []).filter(d => String(d.Woning) === String(nr));
+  const map = (D.woningmappen || {})[nr];
+  if (!docs.length && !map) return '';
+  const volg = ['Huurcontract', 'Opzegging', 'Oplevering/inspectie', 'Machtiging', 'Correspondentie'];
+  docs.sort((a, b) => ((volg.indexOf(a.Soort) + 1) || 99) - ((volg.indexOf(b.Soort) + 1) || 99));
+  let h = '<h3>Documenten (' + docs.length + ')';
+  if (map) h += ' <a class="knop grijs klein" style="float:right" target="_blank" href="https://drive.google.com/drive/folders/' + esc(map) + '">Map Ulohôf ' + esc(nr) + '</a>';
+  h += '</h3>';
+  if (!docs.length) return h + '<div class="leeg">Nog geen documenten</div>';
+  h += '<ul class="lijst">';
+  docs.slice(0, 12).forEach(d => {
+    let sub = esc(d.Soort);
+    if (d.Gewijzigd) sub += ' · ' + dat(d.Gewijzigd);
+    if (d.Afwijking && d.Afwijking !== 'geen') sub += ' · <span style="color:var(--oranje)">let op: ' + esc(d.Afwijking) + '</span>';
+    h += '<li><span class="tx"><a target="_blank" href="' + esc(d.Link) + '"><b>' + esc(d.Bestand) + '</b></a><small>' + sub + '</small></span></li>';
+  });
+  h += '</ul>';
+  if (docs.length > 12) h += '<p class="dim">+ ' + (docs.length - 12) + ' meer in de map</p>';
+  return h;
+}
+
+function openWoning(nr) {
+  const p = D.W[nr]; if (!p) return;
+  const w = p.w, c = p.contract;
+  const hoofd = c ? persoon(c['Hoofdhuurder ID']) : null, mede = c ? persoon(c['Medehuurder ID']) : null;
+  const rij = D.betalingen.rijen.find(r => r.nr == nr);
+  const mi = huidigeMaandIndex(), tot = mi >= 0 ? mi : D.betalingen.maanden.length - 1;
+  const vanaf = Math.max(0, tot - 11);
+  const betaal = rij ? D.betalingen.maanden.slice(vanaf, tot + 1).map((m, j) => cel(rij, vanaf + j, m)).join('') : '';
+  const kop = D.betalingen.maanden.slice(vanaf, tot + 1).map(m => `<th>${maandKort(m)}</th>`).join('');
+  const persoonBlok = (h, rol) => h ? `<div style="margin-bottom:10px"><b>${esc(naamVan(h))}</b> <span class="dim">· ${rol}</span><br>
+      ${h['Telefoon'] ? '☎ ' + tel(h['Telefoon']) + ' &nbsp; ' : ''}${h['E-mail'] ? '✉ ' + mail(h['E-mail']) : ''}
+      ${h['Contactpersoon / opmerking'] ? `<br><span class="dim">Contact: ${esc(h['Contactpersoon / opmerking'])}</span>` : ''}</div>` : '';
+  const logW = D.log.filter(l => String(l['Woning']) === String(nr)).reverse().slice(0, 10);
+  openPaneel(`
+    <div class="kop"><h2>Ulohôf ${esc(nr)}</h2>${badge(w['Status'])}<button class="knop grijs klein sluit" onclick="sluitAlles()">✕</button></div>
+    <div class="inh">
+      ${w['Functie'] !== 'Wonen' ? '<p><b>Gemeenschappelijke ruimte</b> — ' + esc(w['Kenmerken'] || '') + '</p>' : ''}
+      ${c ? `<h3>Huurder</h3>${persoonBlok(hoofd, 'hoofdhuurder')}${persoonBlok(mede, 'medehuurder')}
+        <h3>Contract ${esc(c['Contract ID'])}</h3>
+        <dl class="dl"><dt>Status</dt><dd>${badge(c['Status'])}</dd>
+          <dt>Ingangsdatum</dt><dd>${c['Ingangsdatum'] ? dat(c['Ingangsdatum']) : '<span class="badge" style="background:#FFF8E1;color:var(--oranje)">nog aanvullen</span>'}</dd>
+          ${c['Einddatum / opzegdatum'] ? `<dt>Einddatum</dt><dd>${dat(c['Einddatum / opzegdatum'])}</dd>` : ''}
+          <dt>Type</dt><dd>${esc(c['Contracttype'])}</dd>
+          <dt>Huur</dt><dd>${eur2(c['Kale huur'])} + ${eur2(c['Servicekosten'])} = <b>${eur2(c['Totaal p/m'])}</b> p/m</dd>
+          <dt>Borg</dt><dd>${eur2(c['Borg'])}${c['Borg ontvangen'] !== '' && c['Borg ontvangen'] != null ? ' · ontvangen ' + eur2(c['Borg ontvangen']) : ''}</dd>
+          <dt>Betaalwijze</dt><dd>${esc(c['Betaalwijze'])}</dd>
+          ${c['Notities'] ? `<dt>Notities</dt><dd>${esc(c['Notities'])}</dd>` : ''}</dl>` : (w['Functie'] === 'Wonen' ? '<p class="leeg">Geen lopend contract — woning is leeg.</p>' : '')}
+      ${socBlok(nr)}
+      ${docBlok(nr)}
+      ${rij ? `<h3>Huurbetalingen (laatste 12 maanden)</h3><table class="hm"><tr>${kop}</tr><tr>${betaal}</tr></table>` : ''}
+      <h3>Meldingen (${p.meldingen.length})</h3>
+      ${p.meldingen.length ? `<ul class="lijst">${p.meldingen.map(m => `<li class="klik" onclick="openMelding('${esc(m['Melding ID'])}')"><span class="tx"><b>${esc(m['Titel'] || m['Categorie'])}</b><small>${esc(m['Melding ID'])} · ${dat(m['Datum'])}</small></span>${badge(m['Status'])}</li>`).join('')}</ul>` : '<div class="leeg">Geen meldingen</div>'}
+      <div style="margin-top:8px"><button class="knop klein" onclick="nieuweMelding(${nr})">+ Melding voor Ulohôf ${nr}</button></div>
+      <h3>Woning</h3>
+      <dl class="dl"><dt>Oppervlakte</dt><dd>${esc(w['GO m²'])} m² · ${esc(w['Hoek/Tussen'])} · ${w['Etage'] === 'BG' ? 'begane grond' : '1e verdieping'} · blok ${esc(w['Blok'])}</dd>
+        <dt>Kale huur</dt><dd>${eur2(w['Kale huur'])}</dd><dt>Oriëntatie voordeur</dt><dd>${esc(w['Oriëntatie voordeur'])}</dd>
+        <dt>Badkamer</dt><dd>${esc(w['Badkamer'] || '–')}</dd><dt>Keuken</dt><dd>${esc(w['Keuken (Keller)'] || '–')}</dd>
+        <dt>Berging</dt><dd>${esc(w['Berging nr'] || '–')} ${w['GO berging'] ? '(' + esc(w['GO berging']) + ')' : ''}</dd>
+        <dt>Elektra / EAN</dt><dd>${esc(w['Elektra aansl.'] || '')} · ${esc(w['EAN-code'] || '')}</dd>
+        ${w['Kenmerken'] ? `<dt>Kenmerken</dt><dd>${esc(w['Kenmerken'])}</dd>` : ''}</dl>
+      ${p.contracten.filter(x => x !== c).length ? `<h3>Eerdere contracten</h3><ul class="lijst">${p.contracten.filter(x => x !== c).map(x => `<li><span class="tx"><b>${esc(x['Huurder'])}</b><small>${dat(x['Ingangsdatum']) || '?'} – ${dat(x['Einddatum / opzegdatum']) || '?'}${x['Notities'] ? ' · ' + esc(x['Notities']) : ''}</small></span>${badge(x['Status'])}</li>`).join('')}</ul>` : ''}
+      <h3>Notities &amp; logboek</h3>
+      <div class="veld"><textarea id="wNotitie" placeholder="Notitie toevoegen, bijv. telefoongesprek met bewoner…"></textarea></div>
+      <div class="voet"><button class="knop klein" onclick="woningNotitie(${nr})">Notitie opslaan</button></div>
+      ${logW.length ? `<div class="tijdlijn" style="margin-top:10px">${logW.map(l => `<div>${esc(l['Tekst'])}<small>${dat(l['Tijdstip'])} · ${esc(l['Soort'])}</small></div>`).join('')}</div>` : ''}
+    </div>`);
+}
+async function woningNotitie(nr) {
+  const t = $('#wNotitie').value.trim(); if (!t) return;
+  laden(true, 'Opslaan…');
+  try { D = await server('dashboardNotitie', nr, t); verwerk(); openWoning(nr); toast('Notitie opgeslagen'); }
+  catch (e) { toast(e.message, true); } finally { laden(false); }
+}
+
+/* ================================================================ MELDINGEN */
+function tMeldingen() {
+  const z = UI.mZoek.toLowerCase();
+  const partijen = (D.partijen || []).map(p => p.code);
+  const zoek = m => !z || [m['Melding ID'], m['Woning'], m['Melder'], m['Titel'], m['Omschrijving'], m['Categorie'], m['Partij']].join(' ').toLowerCase().includes(z);
+  const prio = { Spoed: 0, Normaal: 1, Laag: 2 };
+  const sorteer = l => l.sort((a, b) => (b.opvolgenNu - a.opvolgenNu) || ((prio[a['Prioriteit']] ?? 1) - (prio[b['Prioriteit']] ?? 1)) || String(a['Datum']).localeCompare(String(b['Datum'])));
+  const GEREED = 'Gereed – controleren';
+  const schakel = `<span class="schakel"><button class="${UI.mWeergave === 'bord' ? 'actief' : ''}" onclick="UI.mWeergave='bord';tMeldingen()">Per partij</button><button class="${UI.mWeergave === 'lijst' ? 'actief' : ''}" onclick="UI.mWeergave='lijst';tMeldingen()">Lijst</button></span>`;
+  const zoekveld = `<input class="zoek" placeholder="Zoek in meldingen…" value="${esc(UI.mZoek)}" oninput="UI.mZoek=this.value;tMeldingen();this.focus();this.setSelectionRange(this.value.length,this.value.length)">`;
+  const nieuw = `<span style="margin-left:auto"></span><button class="knop" onclick="nieuweMelding()">+ Nieuwe melding</button>`;
+  const kaart = m => `<div class="mk ${m['Prioriteit'] === 'Spoed' ? 'spoed' : ''} ${m.opvolgenNu ? 'laat' : ''}" onclick="openMelding('${esc(m['Melding ID'])}')">
+      <div class="t1"><span>${esc(m['Melding ID'])} · Ulohôf ${esc(m['Woning'])}</span><span>${dagenSinds(m['Datum'])} d</span></div>
+      <div class="t2">${esc(m['Titel'] || m['Categorie'])}</div>
+      <div class="t3">${badge(m['Status'])}${m['Prioriteit'] === 'Spoed' ? '<span class="badge b-Spoed">Spoed</span>' : ''}${m.opvolgenNu ? '<span class="badge b-laat">Opvolgen</span>' : (m['Opvolgen op'] ? 'opvolgen ' + dat(m['Opvolgen op']) : '')}${m['Herinneringen'] ? ' · ' + m['Herinneringen'] + '× herinnerd' : ''}</div></div>`;
+  if (UI.mWeergave === 'bord') {
+    const open = D.meldingen.filter(m => isOpen(m) && zoek(m));
+    const banen = [{ t: 'Te verdelen', s: 'nog niet doorgezet', l: open.filter(m => !m['Partij'] && m['Status'] !== GEREED) }]
+      .concat(partijen.map(p => { const pp = D.partijen.find(x => x.code === p) || {};
+        return { t: p, s: (pp.organisatie || '') + (pp.email ? '' : ' · e-mailadres nog invullen'), l: open.filter(m => m['Partij'] === p && m['Status'] !== GEREED) }; }))
+      .concat([{ t: 'Gereed – controleren', s: 'nalopen bij de bewoner, dan afhandelen', l: open.filter(m => m['Status'] === GEREED) }]);
+    $('#tab-meldingen').innerHTML = `<div class="werkbalk">${schakel}${zoekveld}${nieuw}</div>
+      <div class="bord">${banen.map(b => { const laat = b.l.filter(m => m.opvolgenNu).length;
+        return `<div class="baan"><h3>${esc(b.t)} <span class="n">${b.l.length}</span>${laat ? `<span class="laat">${laat} opvolgen</span>` : ''}</h3><div class="sub">${esc(b.s)}</div>
+        ${sorteer(b.l).map(kaart).join('') || '<div class="leeg" style="padding:6px 4px">Geen meldingen</div>'}</div>`; }).join('')}</div>`;
+    return;
+  }
+  const f = UI.mFilter;
+  const filters = ['Open', 'Opvolgen', 'Te verdelen'].concat(partijen, [GEREED, 'Afgehandeld', 'Alle']);
+  const past = (m, s) => s === 'Alle' ? true : s === 'Open' ? isOpen(m) : s === 'Opvolgen' ? m.opvolgenNu : s === 'Te verdelen' ? isOpen(m) && !m['Partij'] && m['Status'] !== GEREED
+    : partijen.includes(s) ? isOpen(m) && m['Partij'] === s : m['Status'] === s;
+  const lijst = sorteer(D.meldingen.filter(m => past(m, f) && zoek(m)));
+  $('#tab-meldingen').innerHTML = `
+    <div class="werkbalk">${schakel}${filters.map(s => `<button class="chip ${f === s ? 'actief' : ''}" onclick="UI.mFilter='${s}';tMeldingen()">${s} <b>${D.meldingen.filter(m => past(m, s)).length}</b></button>`).join('')}
+      ${zoekveld}${nieuw}</div>
+    <div class="tabelwrap"><table><thead><tr><th>Melding</th><th>Gemeld</th><th class="num">Dagen</th><th>Ulohôf</th><th>Titel</th><th>Prioriteit</th><th>Status</th><th>Partij</th><th>Opvolgen op</th><th>Laatste notitie</th></tr></thead><tbody>
+    ${lijst.map(m => { const d = m['Doorlooptijd (dagen)'] !== '' && m['Doorlooptijd (dagen)'] != null ? m['Doorlooptijd (dagen)'] : dagenSinds(m['Datum']);
+      return `<tr class="klik" onclick="openMelding('${esc(m['Melding ID'])}')"><td class="nw"><b>${esc(m['Melding ID'])}</b></td><td class="nw">${dat(m['Datum'])}</td>
+      <td class="num">${esc(d)}</td><td>${esc(m['Woning'])}</td><td>${esc(m['Titel'] || m['Categorie'])}</td><td>${badge(m['Prioriteit'])}</td><td>${badge(m['Status'])}</td>
+      <td>${m['Partij'] ? `<span class="badge b-partij">${esc(m['Partij'])}</span>` : '<span class="dim">–</span>'}</td>
+      <td class="nw" style="${m.opvolgenNu ? 'color:var(--rood);font-weight:700' : ''}">${dat(m['Opvolgen op'])}</td>
+      <td class="dim" style="max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(String(m['Afhandeling & notities'] || '').split('\n')[0])}</td></tr>`; }).join('')
+      || '<tr><td colspan="10" class="leeg">Geen meldingen in deze selectie</td></tr>'}
+    </tbody></table></div>`;
+}
+
+function openVenster(html) { $('#venster').innerHTML = html; $('#venster').style.display = 'block'; $('#scherm').style.display = 'block'; }
+const opties = (lijst, gekozen) => lijst.map(o => `<option ${o === gekozen ? 'selected' : ''}>${esc(o)}</option>`).join('');
+
+function openMelding(id) {
+  const m = D.meldingen.find(x => x['Melding ID'] === id); if (!m) return;
+  $('#paneel').classList.remove('open');
+  const p = D.W[m['Woning']], c = p && p.contract, h = c ? persoon(c['Hoofdhuurder ID']) : null;
+  const log = D.log.filter(l => l['Melding ID'] === id).reverse();
+  const partijen = (D.partijen || []);
+  const pp = partijen.find(x => x.code === m['Partij']);
+  const kop3 = t => `<h3 style="font-size:12px;color:var(--grijs);text-transform:uppercase;margin:14px 0 6px">${t}</h3>`;
+  openVenster(`
+    <div class="kop"><h2>${esc(m['Titel'] || m['Categorie'])}</h2>${m['Partij'] ? `<span class="badge b-partij">${esc(m['Partij'])}</span>` : ''}${m.opvolgenNu ? '<span class="badge b-laat">Opvolgen</span>' : ''}${badge(m['Prioriteit'] === 'Spoed' ? 'Spoed' : '')}${badge(m['Status'])}<button class="knop grijs klein" style="margin-left:auto" onclick="sluitAlles()">✕</button></div>
+    <div class="inh">
+      <dl class="dl"><dt>Melding</dt><dd>${esc(m['Melding ID'])} · gemeld ${dat(m['Datum'])} · ${dagenSinds(m['Datum'])} dagen${m['Afgehandeld op'] ? ' · afgehandeld ' + dat(m['Afgehandeld op']) : ''}</dd>
+        <dt>Woning</dt><dd><a href="#" onclick="openWoning(${esc(m['Woning'])});$('#venster').style.display='none';return false">Ulohôf ${esc(m['Woning'])}</a> · ${esc(m['Melder'])}</dd>
+        ${h ? `<dt>Contact bewoner</dt><dd>${tel(h['Telefoon'])} ${mail(h['E-mail'])} ${h['Contactpersoon / opmerking'] ? '<span class="dim">· ' + esc(h['Contactpersoon / opmerking']) + '</span>' : ''}</dd>` : ''}
+        <dt>Partij</dt><dd>${m['Partij'] ? `${esc(m['Partij'])}${pp && pp.email ? ' · ' + mail(pp.email) : ''}${pp && pp.telefoon ? ' · ' + tel(pp.telefoon) : ''}` : '<span class="badge b-Doorgezet">nog niet doorgezet</span>'}</dd>
+        ${m['Partij'] ? `<dt>Opvolging</dt><dd>doorgezet ${dat(m['Doorgezet op']) || '–'} · opvolgen ${m.opvolgenNu ? '<b style="color:var(--rood)">' + dat(m['Opvolgen op']) + ' (verstreken)</b>' : (dat(m['Opvolgen op']) || '–')} · laatste reactie ${dat(m['Laatste reactie']) || '–'}${m['Herinneringen'] ? ' · ' + m['Herinneringen'] + '× herinnerd' : ''}</dd>` : ''}
+        ${m["Foto's"] ? `<dt>Foto's</dt><dd><a href="${esc(m["Foto's"])}" target="_blank">Map in Drive openen</a></dd>` : ''}</dl>
+      ${kop3('Omschrijving')}<div class="tekstblok">${esc(m['Omschrijving'])}</div>
+      ${m['Afhandeling & notities'] ? kop3('Notities') + `<div class="tekstblok">${esc(m['Afhandeling & notities'])}</div>` : ''}
+      ${log.length ? kop3('Tijdlijn') + `<div class="tijdlijn">${log.map(l => `<div>${esc(l['Tekst'])}<small>${dat(l['Tijdstip'])} · ${esc(l['Soort'])}</small></div>`).join('')}</div>` : ''}
+      <h3 style="font-size:12px;color:var(--grijs);text-transform:uppercase;margin:18px 0 8px">Bijwerken</h3>
+      <div class="velden">
+        <div class="veld"><label>Partij</label><select id="uPartij"><option value="">– nog niet –</option>${partijen.map(x => `<option ${x.code === m['Partij'] ? 'selected' : ''}>${esc(x.code)}</option>`).join('')}</select></div>
+        <div class="veld"><label>Status</label><select id="uStatus">${opties(D.lijsten.status, m['Status'])}</select></div>
+        <div class="veld"><label>Prioriteit</label><select id="uPrio">${opties(['Spoed', 'Normaal', 'Laag'], m['Prioriteit'])}</select></div>
+        <div class="veld twee"><label>Titel</label><input id="uTitel" value="${esc(m['Titel'] || '')}"></div>
+        <div class="veld"><label>Categorie</label><select id="uCat">${opties(D.lijsten.categorie, m['Categorie'])}</select></div>
+        <div class="veld twee"><label>Notitie toevoegen</label><textarea id="uNot" placeholder="Komt met datum bovenaan bij de notities"></textarea></div>
+        <div class="veld"><label>Uitgevoerd door</label><input id="uUit" value="${esc(m['Uitgevoerd door'] || '')}" placeholder="monteur, bedrijf…"></div>
+      </div>
+      <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-top:12px;padding:10px 12px;background:var(--vlak);border-radius:8px;font-size:13px">
+        <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="uDoor" ${m['Partij'] ? '' : 'checked'}> <b>nu doorzetten</b> naar de gekozen partij</label>
+        <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="uModus" value="concept" checked> als concept</label>
+        <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="uModus" value="versturen"> direct mailen</label>
+        <span style="flex:1"></span>
+        <label style="display:flex;gap:6px;align-items:center;${m['Partij'] ? '' : 'opacity:.45'}"><input type="checkbox" id="uHer" ${m['Partij'] ? (m.opvolgenNu ? 'checked' : '') : 'disabled'}> herinnering sturen${m['Partij'] ? ' aan ' + esc(m['Partij']) : ''}</label>
+      <div style="margin-top:10px;padding:10px 12px;background:var(--vlak);border-radius:8px;font-size:13px">
+        <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="uBew" ${!m['Partij'] && h && h['E-mail'] ? 'checked' : ''} ${h && h['E-mail'] ? '' : 'disabled'} onchange="$('#uBewBlok').style.display=this.checked?'block':'none'">
+          <b>bewoner informeren</b>&nbsp;<span class="dim">${h && h['E-mail'] ? 'per mail aan ' + esc(h['E-mail']) + ' (vanuit joure@)' : '– geen e-mailadres bekend'}</span></label>
+        <div id="uBewBlok" style="display:${!m['Partij'] && h && h['E-mail'] ? 'block' : 'none'};margin-top:8px">
+          <textarea id="uBewTekst" style="width:100%;min-height:170px;font:inherit;font-size:13px"></textarea>
+          <div style="display:flex;gap:14px;margin-top:4px"><label style="display:flex;gap:6px;align-items:center"><input type="radio" name="uBewModus" value="versturen" checked> direct mailen</label>
+          <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="uBewModus" value="concept"> als concept</label>
+          <span class="dim" style="margin-left:auto">tekst past zich aan als je partij of prioriteit wijzigt</span></div>
+        </div>
+      </div>
+      </div>
+      <div class="voet"><button class="knop grijs" onclick="sluitAlles()">Annuleren</button><button class="knop" id="uOpslaan" onclick="bewaarMelding('${esc(id)}')">Opslaan</button></div>
+    </div>`);
+  vulBewonerTekst(id);
+  $('#uPartij').addEventListener('change', () => vulBewonerTekst(id));
+  $('#uPrio').addEventListener('change', () => vulBewonerTekst(id));
+  $('#uBewTekst').addEventListener('input', e => { e.target.dataset.handmatig = '1'; });
+}
+function bewonerTekst(m, h) {
+  const pc = $('#uPartij') ? $('#uPartij').value : m['Partij'];
+  const pp = (D.partijen || []).find(x => x.code === pc);
+  const spoed = ($('#uPrio') ? $('#uPrio').value : m['Prioriteit']) === 'Spoed';
+  const vol = h ? naamVan(h) : '';
+  const t = vol.match(/^(mevrouw|mevr\.?|meneer|de heer|dhr\.?)\s+/i);
+  const naam = t ? (/^m(evr|evrouw)/i.test(t[1]) ? 'mevrouw ' : 'meneer ') + (h['Achternaam'] || vol.split(' ').pop()) : vol;
+  const org = pp ? (pp.organisatie || pp.code) : 'de verhuurder';
+  const telRuw = pp && pp.telefoon ? String(pp.telefoon) : '';
+  const tel = telRuw ? telRuw.split('(')[0].split('/')[0].trim() + (/optie 2/i.test(telRuw) ? ' en kies optie 2 (reparatieverzoek). Dit nummer is dag en nacht bereikbaar' : '') : '';
+  const titel = m['Titel'] ? m['Titel'].charAt(0).toLowerCase() + m['Titel'].slice(1) : '';
+  return 'Beste ' + (naam || 'bewoner') + ',\n\n' +
+    'Hartelijk dank voor uw melding' + (titel ? ' (' + titel + ')' : '') + '. Wat vervelend dat u hier last van heeft.\n\n' +
+    (pp ? 'Wij hebben uw melding doorgegeven aan ' + org + ' onder nummer ' + m['Melding ID'] + '. Zij nemen contact met u op om een afspraak te maken.\n\n'
+        : 'Wij hebben uw melding geregistreerd onder nummer ' + m['Melding ID'] + ' en zetten deze zo snel mogelijk door.\n\n') +
+    (spoed && tel ? 'Is het dringend, bijvoorbeeld omdat u geen verwarming heeft? Bel dan ook zelf ' + org + ': ' + tel + '.\n\n' : '') +
+    'Wilt u ons laten weten welke afspraak er met u is gemaakt, of wanneer het probleem is opgelost? U kunt gewoon op deze mail antwoorden.\n\n' +
+    'Met vriendelijke groet,\n\nTeam Joure\nBuurtwonen · joure@buurtwonen.nl';
+}
+function vulBewonerTekst(id) {
+  const m = D.meldingen.find(x => x['Melding ID'] === id); if (!m || !$('#uBewTekst')) return;
+  const p = D.W[m['Woning']], c = p && p.contract, h = c ? persoon(c['Hoofdhuurder ID']) : null;
+  const t = $('#uBewTekst');
+  if (!t.dataset.handmatig) t.value = bewonerTekst(m, h);
+}
+async function bewaarMelding(id) {
+  const u = { id, partij: $('#uPartij').value, status: $('#uStatus').value, prioriteit: $('#uPrio').value, categorie: $('#uCat').value, titel: $('#uTitel').value.trim(),
+    uitvoerder: $('#uUit').value.trim(), notitie: $('#uNot').value.trim(), herinnering: $('#uHer').checked,
+    doorzetten: $('#uDoor').checked ? document.querySelector('input[name=uModus]:checked').value : '',
+    bewonerTekst: $('#uBew') && $('#uBew').checked ? $('#uBewTekst').value : '',
+    bewonerModus: document.querySelector('input[name=uBewModus]:checked') ? document.querySelector('input[name=uBewModus]:checked').value : 'versturen' };
+  if (u.doorzetten && !u.partij) { toast('Kies eerst DGV of MVGM om door te zetten', true); return; }
+  $('#uOpslaan').disabled = true; laden(true, u.doorzetten ? 'Doorzetten naar ' + u.partij + '…' : 'Opslaan…');
+  try { D = await server('dashboardMeldingBijwerken', u); verwerk(); openMelding(id);
+    toast('Melding ' + id + ' bijgewerkt' + (u.doorzetten ? (u.doorzetten === 'versturen' ? ' en gemaild naar ' : ' — concept klaar in Gmail voor ') + u.partij : '') + (u.herinnering ? ' · herinnering verstuurd' : '')); }
+  catch (e) { toast(e.message, true); $('#uOpslaan').disabled = false; } finally { laden(false); }
+}
+
+function nieuweMelding(nr) {
+  $('#paneel').classList.remove('open');
+  const ws = D.woningen.map(w => { const p = D.W[w['Nr']], h = p.contract ? persoon(p.contract['Hoofdhuurder ID']) : null;
+    return `<option value="${esc(w['Nr'])}" ${w['Nr'] == nr ? 'selected' : ''}>Ulohôf ${esc(w['Nr'])} – ${esc(w['Functie'] !== 'Wonen' ? 'gemeenschappelijke ruimte' : (h ? naamVan(h) : 'leeg'))}</option>`; }).join('');
+  openVenster(`
+    <div class="kop"><h2>Nieuwe melding</h2><button class="knop grijs klein" style="margin-left:auto" onclick="sluitAlles()">✕</button></div>
+    <div class="inh"><div class="velden">
+      <div class="veld"><label>Woning *</label><select id="nWon"><option value="">– kies –</option>${ws}</select></div>
+      <div class="veld"><label>Prioriteit</label><select id="nPrio">${opties(['Normaal', 'Spoed', 'Laag'], 'Normaal')}</select></div>
+      <div class="veld"><label>Categorie</label><select id="nCat">${opties(D.lijsten.categorie, '')}</select></div>
+      <div class="veld twee"><label>Titel *</label><input id="nTitel" placeholder="bijv. Lekkage douche"></div>
+      <div class="veld"><label>Melder</label><input id="nMelder" placeholder="leeg = huurder"></div>
+      <div class="veld vol"><label>Omschrijving *</label><textarea id="nOms" placeholder="Wat is er aan de hand, sinds wanneer, wanneer is de bewoner thuis?"></textarea></div>
+      <div class="veld"><label>Doorzetten naar</label><select id="nPartij"><option value="">Nog niet (te verdelen)</option>${(D.partijen || []).map(x => `<option value="${esc(x.code)}">${esc(x.code)}${x.email ? '' : ' – e-mail ontbreekt'}</option>`).join('')}</select></div>
+      <div class="veld twee"><label>Hoe</label>
+        <label style="font-weight:400;display:flex;gap:6px"><input type="radio" name="nAct" value="concept" checked style="width:auto"> Concept-mail klaarzetten (zelf versturen in Gmail)</label>
+        <label style="font-weight:400;display:flex;gap:6px"><input type="radio" name="nAct" value="versturen" style="width:auto"> Direct mailen</label></div>
+    </div>
+    <div class="voet"><button class="knop grijs" onclick="sluitAlles()">Annuleren</button><button class="knop" id="nOpslaan" onclick="bewaarNieuw()">Melding opslaan</button></div></div>`);
+}
+async function bewaarNieuw() {
+  const f = { woning: $('#nWon').value, prioriteit: $('#nPrio').value, categorie: $('#nCat').value, titel: $('#nTitel').value.trim(),
+    melder: $('#nMelder').value.trim(), omschrijving: $('#nOms').value.trim(), partij: $('#nPartij').value,
+    actie: $('#nPartij').value ? document.querySelector('input[name=nAct]:checked').value : 'registreren' };
+  if (!f.woning || !f.titel || !f.omschrijving) { toast('Vul woning, titel en omschrijving in', true); return; }
+  $('#nOpslaan').disabled = true; laden(true, 'Melding opslaan…');
+  try { const r = await server('dashboardNieuweMelding', f); D = r.gegevens; verwerk(); sluitAlles(); toast(r.waarschuwing || ('Melding ' + r.id + ' geregistreerd'), !!r.waarschuwing); }
+  catch (e) { toast(e.message, true); $('#nOpslaan').disabled = false; } finally { laden(false); }
+}
+
+/* ================================================================ CONTRACTEN */
+function tContracten() {
+  const z = UI.cZoek.toLowerCase(), f = UI.cFilter;
+  const lijst = D.contracten.filter(c => (f === 'Alle' || (f === 'Lopend' ? (c['Status'] === 'Verhuurd' || c['Status'] === 'Opgezegd') : c['Status'] === f)) &&
+    (!z || [c['Woning'], c['Huurder'], c['Contract ID']].join(' ').toLowerCase().includes(z))).sort((a, b) => a['Woning'] - b['Woning']);
+  const zonder = D.contracten.filter(c => (c['Status'] === 'Verhuurd' || c['Status'] === 'Opgezegd') && !c['Ingangsdatum']).length;
+  $('#tab-contracten').innerHTML = `
+    <div class="werkbalk">${['Lopend', 'Opgezegd', 'Beëindigd', 'Alle'].map(s => `<button class="chip ${f === s ? 'actief' : ''}" onclick="UI.cFilter='${s}';tContracten()">${s}</button>`).join('')}
+      <input class="zoek" placeholder="Zoek op naam of nummer…" value="${esc(UI.cZoek)}" oninput="UI.cZoek=this.value;tContracten();this.focus();this.setSelectionRange(this.value.length,this.value.length)">
+      ${zonder ? `<span class="badge" style="background:#FFF8E1;color:var(--oranje);margin-left:auto">${zonder} ingangsdatums nog aanvullen (in de sheet, tabblad Contracten)</span>` : ''}</div>
+    <div class="tabelwrap"><table><thead><tr><th>Ulohôf</th><th>Huurder</th><th>Telefoon</th><th>E-mail</th><th>Ingang</th><th>Einde</th><th>Type</th><th class="num">Huur p/m</th><th class="num">Borg</th><th>Betaalwijze</th><th>Status</th></tr></thead><tbody>
+    ${lijst.map(c => { const h = persoon(c['Hoofdhuurder ID']);
+      return `<tr class="klik" onclick="openWoning(${c['Woning']})"><td><b>${esc(c['Woning'])}</b></td><td>${esc(c['Huurder'])}</td><td>${h ? esc(h['Telefoon'] || '') : ''}</td><td class="dim">${h ? esc(h['E-mail'] || '') : ''}</td>
+        <td class="${c['Ingangsdatum'] ? '' : 'leeg-cel'}">${c['Ingangsdatum'] ? dat(c['Ingangsdatum']) : 'aanvullen'}</td><td>${dat(c['Einddatum / opzegdatum'])}</td><td class="dim">${esc(c['Contracttype'])}</td>
+        <td class="num">${eur2(c['Totaal p/m'])}</td><td class="num">${eur(c['Borg'])}${c['Borg ontvangen'] !== '' && c['Borg ontvangen'] != null && Number(c['Borg ontvangen']) < Number(c['Borg']) ? ' <span class="badge b-Doorgestuurd">' + eur(c['Borg ontvangen']) + '</span>' : ''}</td>
+        <td class="dim">${esc(c['Betaalwijze'])}</td><td>${badge(c['Status'])}</td></tr>`; }).join('') || '<tr><td colspan="11" class="leeg">Geen contracten</td></tr>'}
+    </tbody></table></div>`;
+}
+
+/* ================================================================ FINANCIEEL */
+const maandKort = m => { const d = new Date(String(m).slice(0, 10) + 'T00:00:00'); return d.toLocaleDateString('nl-NL', { month: 'short' }).replace('.', '') + " '" + String(d.getFullYear()).slice(2); };
+function cel(r, i, m) {
+  const v = r.bedragen[i], actief = contractActiefIn(r.nr, String(m).slice(0, 10)), toek = String(m).slice(0, 7) > new Date().toISOString().slice(0, 7);
+  let k = 'c-nvt', t = '';
+  if (v != null) { k = v < 0 ? 'c-neg' : (v >= r.perMaand - 0.5 ? 'c-vol' : 'c-deel'); t = Math.round(v); }
+  else if (toek) { k = 'c-toek'; } else if (actief) { k = 'c-mist'; t = '!'; }
+  const tip = `Ulohôf ${r.nr} · ${maandKort(m)}: ${v != null ? eur2(v) : (actief && !toek ? 'niet ontvangen' : '–')}${r.notities[i] ? '\n' + r.notities[i] : ''}`;
+  return `<td class="c ${k}" title="${esc(tip)}">${t}${r.notities[i] ? '•' : ''}</td>`;
+}
+function tFinancieel() {
+  const F = D.financieel || {}, B = D.betalingen;
+  const mi = huidigeMaandIndex(), tot = mi >= 0 ? mi : B.maanden.length - 1;
+  const maanden = (F.maanden || []).filter(m => String(m['Maand']).slice(0, 7) <= new Date().toISOString().slice(0, 7));
+  const max = Math.max(1, ...maanden.map(m => Math.max(Number(m['Te ontvangen']) || 0, Number(m['Ontvangen']) || 0)));
+  const x0 = 50, breed = 1100, bw = (breed - x0 - 10) / Math.max(maanden.length, 1), gw = Math.min(26, bw * 0.36), h = 210;
+  const svg = `<svg viewBox="0 0 ${breed} ${h + 40}" preserveAspectRatio="xMidYMid meet">
+    ${[0, .25, .5, .75, 1].map(f => `<line x1="${x0}" x2="${x0 + maanden.length * bw}" y1="${h - f * h + 10}" y2="${h - f * h + 10}" stroke="#E3E8EE"/><text x="${x0 - 6}" y="${h - f * h + 14}" font-size="11" text-anchor="end" fill="#6B7785">${Math.round(max * f / 1000)}k</text>`).join('')}
+    ${maanden.map((m, i) => { const a = (Number(m['Te ontvangen']) || 0) / max * h, b = (Number(m['Ontvangen']) || 0) / max * h, x = x0 + i * bw + (bw - 2 * gw - 2) / 2;
+      return `<rect x="${x}" y="${h - a + 10}" width="${gw}" height="${a}" rx="2" fill="#B8D4EA"><title>Te ontvangen ${eur(m['Te ontvangen'])}</title></rect>
+              <rect x="${x + gw + 2}" y="${h - b + 10}" width="${gw}" height="${b}" rx="2" fill="#0079C2"><title>Ontvangen ${eur(m['Ontvangen'])}</title></rect>
+              <text x="${x + gw}" y="${h + 28}" font-size="12" text-anchor="middle" fill="#6B7785">${maandKort(m['Maand'])}</text>`; }).join('')}
+  </svg>`;
+  const vanaf = Math.max(0, tot - 11);
+  const ms = B.maanden.slice(vanaf, tot + 1);
+  $('#tab-financieel').innerHTML = `
+    <div class="kpis">
+      <div class="kpi"><div class="l">Huursom lopende contracten</div><div class="w">${eur(F.huursom)}</div><div class="t">per maand · volledig ${eur(F.huursomVol)}</div></div>
+      <div class="kpi"><div class="l">Gemeenschappelijke ruimte</div><div class="w">${eur(F.gemRuimte)}</div><div class="t">per maand</div></div>
+      <div class="kpi oranje"><div class="l">MLA-huur + service</div><div class="w">${eur((Number(F.mlaHuur) || 0) + (Number(F.mlaService) || 0))}</div><div class="t">${eur(F.mlaHuur)} + ${eur(F.mlaService)}</div></div>
+      <div class="kpi ${F.marge < 0 ? 'rood' : 'groen'}"><div class="l">Marge p/m</div><div class="w">${eur(F.marge)}</div><div class="t">${eur(F.marge * 12)} per jaar</div></div>
+      <div class="kpi groen"><div class="l">Marge bij volledige verhuur</div><div class="w">${eur(F.margeVol)}</div><div class="t">per maand</div></div>
+    </div>
+    <div class="kaart grafiek"><h2>Huur per maand <span class="rechts"><span style="color:#8DB6D8">■</span> te ontvangen &nbsp; <span style="color:#0079C2">■</span> ontvangen</span></h2>${maanden.length ? svg : '<div class="leeg">Geen maandgegevens</div>'}</div>
+    <div class="kaart"><h2>Huurbetalingen per woning <span class="rechts">laatste 12 maanden · beweeg over een vak voor bedrag en opmerking (•)</span></h2>
+      <div style="overflow:auto"><table class="hm"><tr><th></th>${ms.map(m => `<th>${maandKort(m)}</th>`).join('')}</tr>
+      ${B.rijen.map(r => `<tr><td class="l"><a href="#" onclick="openWoning(${r.nr});return false"><b>${r.nr}</b> ${esc(r.huurder)}</a></td>${ms.map((m, j) => cel(r, vanaf + j, m)).join('')}</tr>`).join('')}</table></div>
+      <div class="legenda"><span><i class="c-vol" style="background:var(--groen-bg)"></i>volledig</span><span><i style="background:var(--oranje-bg)"></i>gedeeltelijk</span><span><i style="background:var(--rood-bg)"></i>niet ontvangen</span><span><i style="background:var(--rood)"></i>terugbetaling</span><span><i style="background:#F0F2F5"></i>geen contract</span></div>
+    </div>`;
+  const doos = document.createElement('div'); doos.className = 'kaart';
+  doos.innerHTML = '<h2>Invoer administratie: incassobestand inlezen <span class="rechts">Rabobank CSV · eerst controle, dan boeken</span></h2><div id="incDoos"></div>';
+  $('#tab-financieel').insertBefore(doos, $('#tab-financieel').children[1] || null);
+  maakIncassoScherm($('#incDoos'), () => laad(true));
+}
+
+/* ================================================================ LOGBOEK */
+function tLogboek() {
+  const z = UI.lZoek.toLowerCase();
+  const lijst = D.log.slice().reverse().filter(l => !z || [l['Soort'], l['Woning'], l['Melding ID'], l['Tekst'], l['Door']].join(' ').toLowerCase().includes(z));
+  $('#tab-logboek').innerHTML = `<div class="werkbalk"><input class="zoek" placeholder="Zoek in het logboek…" value="${esc(UI.lZoek)}" oninput="UI.lZoek=this.value;tLogboek();this.focus();this.setSelectionRange(this.value.length,this.value.length)"></div>
+    <div class="tabelwrap"><table><thead><tr><th>Tijdstip</th><th>Soort</th><th>Ulohôf</th><th>Melding</th><th>Tekst</th><th>Door</th></tr></thead><tbody>
+    ${lijst.map(l => `<tr><td>${dat(l['Tijdstip'])}</td><td>${esc(l['Soort'])}</td><td>${esc(l['Woning'])}</td><td>${l['Melding ID'] ? `<a href="#" onclick="openMelding('${esc(l['Melding ID'])}');return false">${esc(l['Melding ID'])}</a>` : ''}</td><td>${esc(l['Tekst'])}</td><td class="dim">${esc(l['Door'])}</td></tr>`).join('') || '<tr><td colspan="6" class="leeg">Leeg</td></tr>'}
+    </tbody></table></div>`;
+}
+
+/* ================================================================ knoppen */
+$('#kVernieuw').onclick = () => laad();
+$('#kGmail').onclick = async () => {
+  laden(true, 'Gmail controleren…');
+  try {
+    const r = await server('dashboardGmailOphalen'); D = r.gegevens; verwerk();
+    const x = r.resultaat;
+    toast((x.verwerkt ? x.verwerkt + ' nieuwe melding(en) bij Te verdelen: ' + x.ids.join(', ') + '. ' : 'Geen nieuwe meldingen. ') + (x.reacties ? x.reacties + ' reactie(s) van DGV/MVGM gekoppeld.' : 'Geen nieuwe reacties.') + (x.fouten.length ? ' Niet gelukt: ' + x.fouten.join(' ') : ''), x.fouten.length > 0);
+  } catch (e) { toast(e.message, true); } finally { laden(false); }
+};
+laad();
+laadLogo();
+
+
+/* ================================================================ SOCIAAL DOSSIER */
+const soc = () => D.sociaal || { regels: [], contacten: [], lijsten: { soorten: [], onderwerpen: [], organisaties: [] } };
+const socIco = { 'Signaal': '⚑', 'Contact gehad': '☎', 'Afspraak': '📅', 'Notitie': '✎' };
+function contactKaart(c, metWoning) {
+  const deel = [c['Rol / functie'], c['Organisatie'], metWoning ? (c['Woning'] ? 'Ulohôf ' + c['Woning'] : 'hele complex') : ''].filter(Boolean).map(esc).join(' · ');
+  return `<li><span class="tx"><b>${esc(c['Naam'])}</b><small>${deel}${c['Telefoon'] ? '<br>☎ ' + tel(c['Telefoon']) : ''}${c['E-mail'] ? (c['Telefoon'] ? ' · ' : '<br>') + '✉ ' + mail(c['E-mail']) : ''}${c['Notitie'] ? '<br><i>' + esc(c['Notitie']) + '</i>' : ''}</small></span>
+    <button class="knop grijs klein" onclick="contactVenster(${c['Woning'] ? Number(c['Woning']) : 0}, '${esc(c['ID'])}')">Wijzig</button></li>`;
+}
+function socRegel(r) {
+  const open = r['Status'] === 'Open', laat = open && r['Opvolgen op'] && dagenSinds(r['Opvolgen op']) >= 0;
+  return `<div><b>${socIco[r['Soort']] || '•'} ${esc(r['Soort'])}${r['Onderwerp'] ? ' · ' + esc(r['Onderwerp']) : ''}</b>
+    ${open ? `<span class="badge" style="background:${laat ? 'var(--rood-bg)' : 'var(--lblauw-bg)'};margin-left:6px">${laat ? 'opvolgen!' : 'open'}${r['Opvolgen op'] ? ' · ' + dat(r['Opvolgen op']) : ''}</span>` : ''}
+    <span style="display:block;white-space:pre-wrap;margin-top:2px">${esc(r['Omschrijving'])}</span>
+    <small>${dat(r['Datum'])} · ${esc(r['ID'])}${r['Contactpersoon'] ? ' · met ' + esc(r['Contactpersoon']) : ''} · ${esc(String(r['Door'] || '').split('@')[0])}${r['Afgesloten op'] ? ' · afgesloten ' + dat(r['Afgesloten op']) : ''}</small>
+    ${open ? `<span style="display:block;margin-top:4px"><button class="knop grijs klein" onclick="sociaalVenster(${Number(r['Woning'])}, '${esc(r['ID'])}')">Opvolgen</button> <button class="knop grijs klein" onclick="sociaalAfsluiten('${esc(r['ID'])}')">Afsluiten</button></span>` : ''}</div>`;
+}
+function socBlok(nr) {
+  const S = soc();
+  const cps = S.contacten.filter(c => String(c['Woning']) === String(nr));
+  const alg = S.contacten.filter(c => !c['Woning']);
+  const regels = S.regels.filter(r => String(r['Woning']) === String(nr)).sort((a, b) => String(b['Datum']).localeCompare(String(a['Datum'])) || String(b['ID']).localeCompare(String(a['ID'])));
+  const open = regels.filter(r => r['Status'] === 'Open').length;
+  return `<h3>Sociaal dossier${open ? ` <span class="badge" style="background:var(--lblauw-bg)">${open} open</span>` : ''}</h3>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+      <button class="knop klein" onclick="sociaalVenster(${nr})">+ Notitie / contact</button>
+      <button class="knop grijs klein" onclick="contactVenster(${nr})">+ Contactpersoon</button></div>
+    <div class="dim" style="font-size:12px;font-weight:600;margin-top:4px">Contactpersonen</div>
+    ${cps.length ? `<ul class="lijst">${cps.map(c => contactKaart(c, false)).join('')}</ul>` : '<div class="leeg" style="padding:6px 0">Nog geen contactpersonen voor deze bewoner</div>'}
+    ${alg.length ? `<details style="margin:4px 0 8px"><summary class="dim" style="cursor:pointer;font-size:12px">Contacten voor het hele complex (${alg.length})</summary><ul class="lijst">${alg.map(c => contactKaart(c, false)).join('')}</ul></details>` : ''}
+    <div class="dim" style="font-size:12px;font-weight:600;margin-top:8px">Tijdlijn</div>
+    ${regels.length ? `<div class="tijdlijn">${regels.slice(0, 15).map(socRegel).join('')}</div>${regels.length > 15 ? `<p class="dim">+ ${regels.length - 15} oudere regels (tabblad Sociaal)</p>` : ''}` : '<div class="leeg" style="padding:6px 0">Nog niets vastgelegd</div>'}`;
+}
+function tSociaal() {
+  const S = soc(), z = (UI.sZoek || '').toLowerCase(), f = UI.sFilter || 'Open';
+  const naam = nr => { const p = D.W[nr]; const c = p && p.contract; const h = c ? persoon(c['Hoofdhuurder ID']) : null; return h ? naamVan(h) : (c ? c['Huurder'] : ''); };
+  const regels = S.regels.filter(r => (f === 'Alle' || (f === 'Open' ? r['Status'] === 'Open' : f === 'Opvolgen' ? (r['Status'] === 'Open' && r['Opvolgen op'] && dagenSinds(r['Opvolgen op']) >= 0) : r['Status'] === 'Afgesloten'))
+    && (!z || [r['Woning'], naam(r['Woning']), r['Onderwerp'], r['Omschrijving'], r['Contactpersoon']].join(' ').toLowerCase().includes(z)))
+    .sort((a, b) => String(a['Opvolgen op'] || '9999').localeCompare(String(b['Opvolgen op'] || '9999')) || String(b['Datum']).localeCompare(String(a['Datum'])));
+  const cps = S.contacten.filter(c => !z || [c['Naam'], c['Organisatie'], c['Rol / functie'], c['Woning'], naam(c['Woning'])].join(' ').toLowerCase().includes(z))
+    .sort((a, b) => (Number(a['Woning']) || 0) - (Number(b['Woning']) || 0));
+  $('#tab-sociaal').innerHTML = `<div class="werkbalk">${['Open', 'Opvolgen', 'Afgesloten', 'Alle'].map(s => `<button class="chip ${f === s ? 'actief' : ''}" onclick="UI.sFilter='${s}';tSociaal()">${s}</button>`).join('')}
+      <input class="zoek" placeholder="Zoek op naam, nummer, onderwerp of contact…" value="${esc(UI.sZoek || '')}" oninput="UI.sZoek=this.value;tSociaal();this.focus();this.setSelectionRange(this.value.length,this.value.length)">
+      <span style="margin-left:auto"></span><button class="knop" onclick="sociaalVenster()">+ Notitie / contact</button><button class="knop grijs" onclick="contactVenster()">+ Contactpersoon</button></div>
+    <div class="raster">
+      <div class="kaart"><h2>Tijdlijn <span class="rechts">${regels.length} regel(s)</span></h2>
+        ${regels.length ? regels.map(r => `<article style="border-bottom:1px solid var(--lijn);padding:8px 0"><a href="#" onclick="openWoning(${Number(r['Woning'])});return false"><b>Ulohôf ${esc(r['Woning'])}</b></a> <span class="dim">${esc(naam(r['Woning']))}</span><div class="tijdlijn" style="margin-top:4px">${socRegel(r)}</div></article>`).join('') : '<div class="leeg">Niets in deze selectie</div>'}</div>
+      <div class="kaart"><h2>Contactpersonen <span class="rechts">${cps.length}</span></h2>
+        ${cps.length ? `<ul class="lijst">${cps.map(c => contactKaart(c, true)).join('')}</ul>` : '<div class="leeg">Nog geen contactpersonen</div>'}</div>
+    </div>`;
+}
+function woningOpties(nr, metComplex) {
+  return (metComplex ? `<option value="">Hele complex</option>` : `<option value="">– kies –</option>`) + D.woningen.filter(w => w['Functie'] === 'Wonen').map(w => {
+    const c = D.W[w['Nr']] && D.W[w['Nr']].contract, h = c ? persoon(c['Hoofdhuurder ID']) : null;
+    return `<option value="${esc(w['Nr'])}" ${String(w['Nr']) === String(nr) ? 'selected' : ''}>Ulohôf ${esc(w['Nr'])} – ${esc(h ? naamVan(h) : 'leeg')}</option>`;
+  }).join('');
+}
+function cpOpties(w, gekozen) {
+  return `<option value="">– geen –</option>` + soc().contacten.filter(c => !c['Woning'] || String(c['Woning']) === String(w)).map(c =>
+    `<option value="${esc(c['ID'])}" ${c['ID'] === gekozen ? 'selected' : ''}>${esc(c['Naam'])}${c['Organisatie'] ? ' (' + esc(c['Organisatie']) + ')' : ''}${c['Woning'] ? '' : ' · complex'}</option>`).join('');
+}
+function sociaalVenster(nr, vanId) {
+  const S = soc(), van = vanId ? S.regels.find(r => r['ID'] === vanId) : null;
+  const vandaag = new Date().toISOString().slice(0, 10);
+  openVenster(`<div class="kop"><h2>${van ? 'Opvolgen: ' + esc(van['ID']) : 'Sociaal dossier: notitie of contact'}</h2><button class="knop grijs klein" style="margin-left:auto" onclick="sluitAlles()">✕</button></div>
+    <div class="inh">${van ? `<div class="tekstblok" style="margin-bottom:10px"><b>${esc(van['Onderwerp'] || van['Soort'])}</b> · ${dat(van['Datum'])}<br>${esc(van['Omschrijving'])}</div>` : ''}
+    <div class="velden">
+      <div class="veld"><label>Woning *</label><select id="sWon" onchange="document.getElementById('sCp').innerHTML=cpOpties(this.value,'')">${woningOpties(nr || (van && van['Woning']), false)}</select></div>
+      <div class="veld"><label>Soort</label><select id="sSoort">${opties(S.lijsten.soorten, van ? 'Contact gehad' : 'Notitie')}</select></div>
+      <div class="veld"><label>Datum</label><input id="sDatum" type="date" value="${vandaag}"></div>
+      <div class="veld"><label>Onderwerp</label><select id="sOnd"><option value=""></option>${opties(S.lijsten.onderwerpen, van ? van['Onderwerp'] : '')}</select></div>
+      <div class="veld twee"><label>Met contactpersoon</label><select id="sCp">${cpOpties(nr || (van && van['Woning']), van ? van['Contactpersoon ID'] : '')}</select></div>
+      <div class="veld vol"><label>Wat speelt er / wat is besproken / wat is afgesproken *</label><textarea id="sOms" placeholder="Kort en feitelijk"></textarea></div>
+      <div class="veld"><label>Opvolgen op</label><input id="sOpv" type="date"></div>
+      ${van ? `<div class="veld twee" style="display:flex;align-items:flex-end"><label style="font-weight:400;display:flex;gap:6px;align-items:center"><input type="checkbox" id="sSluit" checked style="width:auto"> ${esc(van['ID'])} hiermee afsluiten</label></div>` : ''}
+    </div>
+    <p class="dim" style="font-size:12px">Leeg 'Opvolgen op' bij een notitie of contact = direct afgesloten. Een signaal blijft open tot je het afsluit.</p></div>
+    <div class="voet"><button class="knop grijs" onclick="sluitAlles()">Annuleren</button><button class="knop" id="sOpslaan" onclick="bewaarSociaal('${van ? esc(van['ID']) : ''}')">Opslaan</button></div>`);
+}
+async function bewaarSociaal(vanId) {
+  const f = { woning: $('#sWon').value, soort: $('#sSoort').value, datum: $('#sDatum').value, onderwerp: $('#sOnd').value, contactId: $('#sCp').value,
+    omschrijving: $('#sOms').value.trim(), opvolgenOp: $('#sOpv').value, afsluitenId: vanId && $('#sSluit') && $('#sSluit').checked ? vanId : '' };
+  if (!f.woning || !f.omschrijving) { toast('Kies een woning en vul een omschrijving in', true); return; }
+  $('#sOpslaan').disabled = true; laden(true, 'Opslaan…');
+  try { D = await server('dashboardSociaalRegel', f); verwerk(); sluitAlles(); openWoning(Number(f.woning)); toast('Vastgelegd in het sociaal dossier'); }
+  catch (e) { toast(e.message, true); $('#sOpslaan').disabled = false; } finally { laden(false); }
+}
+async function sociaalAfsluiten(id) {
+  laden(true, 'Afsluiten…');
+  try { D = await server('dashboardSociaalAfsluiten', id, ''); verwerk(); const r = soc().regels.find(x => x['ID'] === id); if (r && $('#paneel').classList.contains('open')) openWoning(Number(r['Woning'])); toast(id + ' afgesloten'); }
+  catch (e) { toast(e.message, true); } finally { laden(false); }
+}
+function contactVenster(nr, id) {
+  const S = soc(), c = id ? S.contacten.find(x => x['ID'] === id) : null;
+  openVenster(`<div class="kop"><h2>${c ? 'Contactpersoon wijzigen' : 'Nieuwe contactpersoon'}</h2><button class="knop grijs klein" style="margin-left:auto" onclick="sluitAlles()">✕</button></div>
+    <div class="inh"><div class="velden">
+      <div class="veld"><label>Voor</label><select id="cWon">${woningOpties(c ? c['Woning'] : nr, true)}</select></div>
+      <div class="veld twee"><label>Naam *</label><input id="cNaam" value="${esc(c ? c['Naam'] : '')}" placeholder="bijv. Anne de Vries"></div>
+      <div class="veld"><label>Organisatie</label><input id="cOrg" list="cOrgLijst" value="${esc(c ? c['Organisatie'] : '')}" placeholder="kies of typ"><datalist id="cOrgLijst">${S.lijsten.organisaties.map(o => `<option value="${esc(o)}">`).join('')}</datalist></div>
+      <div class="veld twee"><label>Rol / functie</label><input id="cRol" value="${esc(c ? c['Rol / functie'] : '')}" placeholder="bijv. consulent wijkteam, dochter"></div>
+      <div class="veld"><label>Telefoon</label><input id="cTel" value="${esc(c ? c['Telefoon'] : '')}"></div>
+      <div class="veld twee"><label>E-mail</label><input id="cMail" value="${esc(c ? c['E-mail'] : '')}"></div>
+      <div class="veld vol"><label>Notitie</label><textarea id="cNot" placeholder="bijv. bereikbaar ma–do, alleen in overleg met bewoner">${esc(c ? c['Notitie'] : '')}</textarea></div>
+      ${c ? `<div class="veld vol"><label style="font-weight:400;display:flex;gap:6px;align-items:center"><input type="checkbox" id="cWeg" style="width:auto"> Niet meer actief (verbergen)</label></div>` : ''}
+    </div></div>
+    <div class="voet"><button class="knop grijs" onclick="sluitAlles()">Annuleren</button><button class="knop" id="cOpslaan" onclick="bewaarContact('${c ? esc(c['ID']) : ''}')">Opslaan</button></div>`);
+}
+async function bewaarContact(id) {
+  const f = { id: id, woning: $('#cWon').value, naam: $('#cNaam').value.trim(), organisatie: $('#cOrg').value.trim(), rol: $('#cRol').value.trim(),
+    telefoon: $('#cTel').value.trim(), email: $('#cMail').value.trim(), notitie: $('#cNot').value.trim(), actief: !($('#cWeg') && $('#cWeg').checked) };
+  if (!f.naam) { toast('Vul een naam in', true); return; }
+  $('#cOpslaan').disabled = true; laden(true, 'Opslaan…');
+  try { D = await server('dashboardContactpersoon', f); verwerk(); sluitAlles(); if (f.woning) openWoning(Number(f.woning)); toast('Contactpersoon opgeslagen'); }
+  catch (e) { toast(e.message, true); $('#cOpslaan').disabled = false; } finally { laden(false); }
+}
+
+/* Incassobestand inlezen – bouwt het scherm in een container (gebruikt in IncassoDialoog en BetalingenPagina). */
+function maakIncassoScherm(doos, naOpslaan) {
+  var A = null;
+  function maak(tag, tekst, cls) { var e = document.createElement(tag); if (tekst != null) e.textContent = tekst; if (cls) e.className = cls; return e; }
+  function eur(n) { return '€ ' + Number(n || 0).toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  doos.innerHTML = '';
+  var uitleg = maak('div', 'Kies het CSV-bestand van de incassobatch uit Rabo Business Banking (Export van … R-Huur …). Je ziet eerst een controle; er wordt pas geboekt als je op Boeken klikt.', 'inc-uitleg');
+  var kies = maak('input'); kies.type = 'file'; kies.accept = '.csv,text/csv';
+  var info = maak('div', null, 'inc-info');
+  var tabel = maak('div', null, 'inc-lijst');
+  var voet = maak('div', null, 'inc-voet');
+  var msg = maak('span', '', 'inc-msg');
+  var knop = maak('button', 'Geselecteerde regels boeken', 'p'); knop.disabled = true;
+  voet.appendChild(msg); voet.appendChild(knop);
+  [uitleg, kies, info, tabel, voet].forEach(function (e) { doos.appendChild(e); });
+
+  kies.onchange = function () {
+    var f = kies.files && kies.files[0]; if (!f) return;
+    msg.className = 'inc-msg'; msg.textContent = 'Bestand lezen…'; tabel.innerHTML = ''; info.innerHTML = ''; knop.disabled = true;
+    var r = new FileReader();
+    r.onload = function () {
+      var tekst = String(r.result || '');
+      if (tekst.indexOf('�') >= 0) { var r2 = new FileReader(); r2.onload = function () { stuur(String(r2.result || '')); }; r2.readAsText(f, 'windows-1252'); }
+      else stuur(tekst);
+    };
+    r.readAsText(f, 'utf-8');
+  };
+  function stuur(tekst) {
+    google.script.run.withSuccessHandler(toon)
+      .withFailureHandler(function (e) { msg.className = 'inc-msg fout'; msg.textContent = e.message; })
+      .analyseerIncasso(tekst);
+  }
+  function toon(a) {
+    A = a; msg.textContent = ''; info.innerHTML = '';
+    var tel = function (s) { return a.regels.filter(function (x) { return x.status === s; }).length; };
+    info.appendChild(maak('b', a.batch || 'Incassobatch'));
+    info.appendChild(maak('span', ' · uitgevoerd ' + (a.datum ? a.datum.split('-').reverse().join('-') : '?') + ' · ' + a.regels.length + ' posten · ' + eur(a.totaal) +
+      ' · nieuw ' + tel('nieuw') + (tel('al geboekt') ? ' · al geboekt ' + tel('al geboekt') : '') + (tel('onbekend') ? ' · niet gekoppeld ' + tel('onbekend') : '')));
+    tabel.innerHTML = '';
+    var t = maak('table'), kop = maak('tr');
+    ['', 'Woning', 'Naam op bankrekening', 'Huurder', 'Maand', 'Bedrag', 'Controle'].forEach(function (x, i) { var th = maak('th', x); if (i === 5) th.className = 'n'; kop.appendChild(th); });
+    t.appendChild(kop);
+    a.regels.forEach(function (r) {
+      var tr = maak('tr'), cb = maak('input'); cb.type = 'checkbox'; cb.checked = r.kies; cb.disabled = r.status === 'al geboekt' || r.status === 'overslaan';
+      var td0 = maak('td'); td0.appendChild(cb); tr.appendChild(td0);
+      var tdW = maak('td');
+      if (r.status === 'onbekend') {
+        var sel = maak('select'); sel.appendChild(maak('option', '– kies –')).value = '';
+        a.woningen.forEach(function (w) { var o = maak('option', 'Ulohôf ' + w.nr + ' – ' + w.huurder); o.value = w.nr; sel.appendChild(o); });
+        sel.onchange = function () { r.nr = Number(sel.value) || null; cb.checked = !!r.nr; som(); };
+        tdW.appendChild(sel);
+      } else tdW.textContent = r.nr ? 'Ulohôf ' + r.nr : '–';
+      tr.appendChild(tdW);
+      tr.appendChild(maak('td', r.naam));
+      tr.appendChild(maak('td', r.huurder || ''));
+      tr.appendChild(maak('td', r.maandNaam));
+      tr.appendChild(maak('td', eur(r.bedrag), 'n'));
+      var c = maak('td', r.status === 'nieuw' && !r.meldingen.length ? '✓ ' + (r.bron === 'omschrijving' ? '' : r.bron) : (r.status !== 'nieuw' ? r.status + (r.meldingen.length ? ': ' : '') : '⚠ ') + r.meldingen.join('; '));
+      c.className = r.status === 'al geboekt' || r.status === 'overslaan' ? 'grijs' : (r.meldingen.length || r.status === 'onbekend' ? 'let' : 'ok');
+      tr.appendChild(c);
+      if (cb.disabled) tr.className = 'uit';
+      r._cb = cb; cb.onchange = som;
+      t.appendChild(tr);
+    });
+    tabel.appendChild(t);
+    som();
+  }
+  function gekozen() { return A ? A.regels.filter(function (r) { return r._cb && r._cb.checked && r.nr; }) : []; }
+  function som() {
+    var g = gekozen(), s = g.reduce(function (x, r) { return x + r.bedrag; }, 0);
+    knop.disabled = !g.length; knop.textContent = g.length ? g.length + ' regels boeken (' + eur(s) + ')' : 'Geselecteerde regels boeken';
+  }
+  knop.onclick = function () {
+    var g = gekozen(); if (!g.length) return;
+    knop.disabled = true; msg.className = 'inc-msg'; msg.textContent = 'Boeken…';
+    google.script.run
+      .withSuccessHandler(function (t) { msg.className = 'inc-msg goed'; msg.textContent = '✓ ' + t; tabel.innerHTML = ''; info.innerHTML = ''; kies.value = ''; A = null; if (naOpslaan) naOpslaan(); })
+      .withFailureHandler(function (e) { msg.className = 'inc-msg fout'; msg.textContent = 'Fout: ' + e.message; knop.disabled = false; })
+      .boekIncasso(g.map(function (r) { return { nr: r.nr, bedrag: r.bedrag, maand: r.maand, iban: r.iban, kenmerk: r.kenmerk, naam: r.naam }; }), A.datum);
+  };
+}

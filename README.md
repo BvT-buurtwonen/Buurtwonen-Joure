@@ -1,0 +1,56 @@
+# Buurtwonen Joure – beheerapplicatie complex Ulohôf (Joure)
+
+Google Sheet + gekoppeld Apps Script + dashboard (web-app) voor het complex Ulohôf in Joure:
+woningen, huurders en contracten, meldingen naar DGV en MVGM, huurbetalingen, sociaal dossier en documenten.
+
+> **Altijd gescheiden van het Gebouwdossier.** Het Gebouwdossier is een ander systeem met een eigen script,
+> web-app, beheermap en repository (`buurtzorg-gebouwdossier`). Niets uit deze repository hoort daar, en andersom.
+
+## Mappen
+
+| Map | Inhoud |
+|---|---|
+| `apps-script/` | Alle bestanden van het Apps Script-project, precies zoals ze in Google staan |
+| `bron/` | Bronbestanden van het dashboard: `dashboard_code.js` (het script), `dashboard_pagina.html` (de huls), `incasso_ui.js` (inleesscherm incassobestand, ook gebruikt in `IncassoDialoog.html` en `BetalingenPagina.html`) |
+| `tools/` | `bouw_dashboard.py` (bron → apps-script) en `maak_update.py` (apps-script → `.dat`-update) |
+| `beheer/` | De beheermap voor de pc: installeren, bijwerken, terugzetten, pictogrammen |
+| `CHANGELOG.md` | Alle versies, gegenereerd uit `apps-script/Versie.gs` |
+
+## Een nieuwe versie maken
+
+1. Pas de code aan in `apps-script/` (of in `bron/` voor het dashboard en draai daarna `python3 tools/bouw_dashboard.py`).
+2. Verhoog `VERSIE` in `apps-script/Versie.gs` en zet bovenaan `VERSIEGESCHIEDENIS` een regel met dezelfde versie, de datum en de wijzigingen.
+3. Wijzigt er iets in de sheet (nieuw tabblad, kolom, gegevens)? Voeg een migratie toe in `MIGRATIES` (Versie.gs). Een migratie moet veilig opnieuw kunnen draaien.
+4. Maak de update: `python3 tools/maak_update.py apps-script uit` → `uit/BuurtwonenJoure-update-X.Y.Z.dat`.
+5. Installeren op de pc: `.dat` op het bureaublad → snelkoppeling **Buurtwonen Joure bijwerken** → `j`.
+   Het script en het dashboard worden bijgewerkt; migraties draaien bij het herladen van de sheet.
+
+## Problemen oplossen
+
+| Melding / probleem | Oorzaak | Oplossing |
+|---|---|---|
+| `FOUT: No credentials found.` bij bijwerken | De opgeslagen Google-inlog van clasp is verlopen of ingetrokken | Dubbelklik `1_installeren.cmd` in de beheermap, log in als benjamin@buurtwonen.nl, daarna opnieuw bijwerken |
+| Dashboard blijft op "Dashboard laden…" | Fout in het paginascript, of het dashboard draait nog een oude versie | F12 → Console. Rode balk met regelnummer = scriptfout. Anders: Apps Script → Implementeren → Implementaties beheren → potlood → Nieuwe versie |
+| "Onjuist opgemaakte HTML-content" | JavaScript met HTML-stukjes in een `.html`-bestand | Zie regel 1 hieronder; het dashboardscript hoort in `DashboardScript.gs` |
+| "Geen toegang voor …" | Adres staat niet in `CONFIG.BEHEERDERS` (Code.gs) | Adres toevoegen, nieuwe versie maken |
+| Er wordt niets gemaild | joure@ staat niet als "Verzenden als" in de Gmail van de gebruiker | Gmail → Instellingen → Accounts → E-mail verzenden als → joure@buurtwonen.nl |
+| Reacties van DGV/MVGM worden niet gekoppeld | Reactie kwam alleen in joure@ of vastgoed@ binnen | Doorsturen naar je eigen mailbox (onderwerp met KLM-nummer laten staan) → Gmail ophalen |
+
+## Regels voor de code
+
+1. **Geen JavaScript met HTML-fragmenten in `.html`-bestanden** die via HtmlService worden geserveerd: Google keurt die af
+   ("Onjuist opgemaakte HTML-content"). Het dashboardscript staat daarom als tekst in `DashboardScript.gs` en wordt
+   door de huls (`DashboardPagina.html`) opgehaald en gestart. Dialogen bouwen hun inhoud met DOM-functies (`createElement`, `textContent`).
+2. Kolommen worden **op naam** gelezen (kopregel = rij 4), nooit op nummer.
+3. Formules die het script schrijft, lopen via `zetFormule_()` (de sheet staat op Nederlands).
+4. Geen twee bestanden met dezelfde naam (Apps Script staat `X.gs` en `X.html` niet samen toe).
+5. Lange acties stoppen zelf ruim binnen de 6 minuten van Google en zijn herhaalbaar.
+6. Partijgegevens (DGV, MVGM) alleen in het tabblad Partijen, niet in de code.
+7. Geen sleutels of wachtwoorden in de code: de Gemini-sleutel staat in de scripteigenschappen (`GEMINI_API_KEY`).
+
+## Belangrijke instellingen
+
+- E-mail naar partijen en bewoners gaat altijd vanuit **joure@buurtwonen.nl** (gemachtigde mailbox; via "Verzenden als").
+  Reply-To = joure@ + de verzender, zodat antwoorden in de eigen mailbox binnenkomen en gekoppeld kunnen worden.
+- Nieuwe meldingen uit Gmail: label `projecten-001-joure-klachten` in de mailbox van de gebruiker die het script draait.
+- Dashboard: `…/exec`; administratiepagina (alleen huurbetalingen): `…/exec?pagina=betalingen`.

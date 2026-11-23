@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<style>
+  body { font-family: Arial, sans-serif; font-size: 13px; color: #1f2933; margin: 16px; }
+  label { display: block; font-weight: bold; margin: 10px 0 4px; color: #0B3D5C; }
+  input, select, textarea { width: 100%; box-sizing: border-box; padding: 7px 9px; border: 1px solid #c9d3dc; border-radius: 4px; font: inherit; }
+  input:focus, select:focus, textarea:focus { border-color: #0079C2; outline: none; }
+  .rij { display: flex; gap: 10px; } .rij > div { flex: 1; }
+  .acties label { font-weight: normal; display: flex; gap: 8px; align-items: center; margin: 4px 0; color: #1f2933; }
+  .acties input { width: auto; }
+  .knoppen { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  button { padding: 8px 16px; border: 0; border-radius: 4px; font-weight: bold; cursor: pointer; }
+  .p { background: #0079C2; color: #fff; } .p:disabled { background: #9aa5b1; } .s { background: #e6eaee; }
+  #msg { margin-top: 8px; font-weight: bold; } .fout { color: #c62828; }
+</style>
+</head>
+<body>
+<form id="f">
+  <div class="rij">
+    <div>
+      <label for="woning">Woning *</label>
+      <select id="woning" required>
+        <option value="">– kies –</option>
+        <? for (const w of woningen) { ?><option value="<?= w.nr ?>">Ulohôf <?= w.nr ?> – <?= w.naam ?></option><? } ?>
+        <option value="9">Ulohôf 9 – gemeenschappelijke ruimte</option>
+      </select>
+    </div>
+    <div>
+      <label for="prioriteit">Prioriteit</label>
+      <select id="prioriteit"><option>Normaal</option><option>Spoed</option><option>Laag</option></select>
+    </div>
+  </div>
+  <label for="melder">Melder (leeg = huurder van de woning)</label>
+  <input id="melder" placeholder="bijv. dochter van mevr. …">
+  <label for="categorie">Categorie</label>
+  <select id="categorie"><? for (const c of categorieen) { ?><option><?= c ?></option><? } ?></select>
+  <label for="titel">Titel (kort)</label>
+  <input id="titel" maxlength="80" placeholder="bijv. Lekkage douche, Thermostaat storing">
+  <label for="omschrijving">Omschrijving *</label>
+  <textarea id="omschrijving" rows="5" required placeholder="Wat is er aan de hand, sinds wanneer, wanneer is de bewoner thuis?"></textarea>
+  <label for="partij">Doorzetten naar</label>
+  <select id="partij">
+    <option value="">Nog niet – later kiezen (komt bij 'Te verdelen')</option>
+    <? for (const p of partijen) { ?><option value="<?= p.code ?>"><?= p.code ?><?= p.email ? ' (' + p.email + ')' : ' – e-mailadres nog invullen in tabblad Partijen' ?></option><? } ?>
+  </select>
+  <div class="acties" id="acties" style="display:none">
+    <label><input type="radio" name="actie" value="concept" checked> Concept-mail klaarzetten (zelf nog versturen in Gmail)</label>
+    <label><input type="radio" name="actie" value="versturen"> Direct mailen</label>
+  </div>
+  <div id="msg"></div>
+  <div class="knoppen">
+    <button type="button" class="s" onclick="google.script.host.close()">Annuleren</button>
+    <button type="submit" class="p" id="go">Melding opslaan</button>
+  </div>
+</form>
+<script>
+  const $ = id => document.getElementById(id);
+  $('partij').onchange = () => { $('acties').style.display = $('partij').value ? 'block' : 'none'; };
+  $('f').addEventListener('submit', e => {
+    e.preventDefault();
+    $('go').disabled = true; $('go').textContent = 'Bezig…'; $('msg').textContent = '';
+    google.script.run
+      .withSuccessHandler(r => {
+        if (!r || !r.waarschuwing) { google.script.host.close(); return; }
+        $('go').textContent = 'Sluiten'; $('go').disabled = false; $('go').type = 'button'; $('go').onclick = () => google.script.host.close();
+        $('msg').className = 'fout'; $('msg').textContent = r.waarschuwing;
+      })
+      .withFailureHandler(err => {
+        $('go').disabled = false; $('go').textContent = 'Melding opslaan';
+        $('msg').className = 'fout'; $('msg').textContent = 'Fout: ' + err.message;
+      })
+      .verwerkHandmatigeMelding({
+        woning: $('woning').value, prioriteit: $('prioriteit').value, melder: $('melder').value.trim(),
+        categorie: $('categorie').value, titel: $('titel').value.trim(), omschrijving: $('omschrijving').value.trim(),
+        partij: $('partij').value,
+        actie: $('partij').value ? document.querySelector('input[name=actie]:checked').value : 'registreren'
+      });
+  });
+</script>
+</body>
+</html>

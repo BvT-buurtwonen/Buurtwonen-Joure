@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<style>
+  body { font-family: Arial, sans-serif; font-size: 13px; color: #1f2933; margin: 14px; }
+  .bovenbalk { display: flex; gap: 10px; align-items: center; }
+  .bovenbalk select { flex: 1; }
+  select, input, textarea { box-sizing: border-box; padding: 6px 8px; border: 1px solid #c9d3dc; border-radius: 4px; font: inherit; width: 100%; }
+  select:focus, input:focus, textarea:focus { border-color: #0079C2; outline: none; }
+  .vink { white-space: nowrap; font-size: 12px; display: flex; gap: 5px; align-items: center; }
+  .vink input { width: auto; }
+  .kaart { border: 1px solid #d5dde5; border-radius: 6px; padding: 10px 12px; margin-top: 10px; background: #f7f9fb; }
+  .kaart h3 { margin: 0 0 4px; font-size: 15px; color: #0B3D5C; }
+  .meta { color: #6b7785; font-size: 12px; }
+  .label { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11px; font-weight: bold; margin-right: 4px; }
+  .s-Nieuw { background: #F8D7D5; color: #9B1C1C; } .s-Doorgezet { background: #FCE8C3; color: #8A5A00; }
+  .s-Reactie { background: #E8DEF8; color: #4A2E83; } .s-In { background: #D6EAF8; color: #0B3D5C; }
+  .s-Gereed { background: #FFF2B3; color: #7A5B00; } .s-Afgehandeld { background: #DCEFD9; color: #1E5E2A; }
+  .partij { background: #0B3D5C; color: #fff; } .laat { background: #C62828; color: #fff; }
+  .doorzet { margin-top: 10px; padding: 8px 10px; background: #f7f9fb; border: 1px solid #e3e8ee; border-radius: 6px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: 12px; }
+  .spoed { background: #C62828; color: #fff; }
+  .tekst { white-space: pre-wrap; max-height: 110px; overflow: auto; margin-top: 8px; padding: 8px; background: #fff; border-radius: 4px; border: 1px solid #e3e8ee; }
+  .rij { display: flex; gap: 10px; margin-top: 10px; } .rij > div { flex: 1; }
+  label.k { display: block; font-weight: bold; color: #0B3D5C; margin-bottom: 3px; font-size: 12px; }
+  .tijdlijn { max-height: 120px; overflow: auto; margin-top: 6px; font-size: 12px; }
+  .tijdlijn div { padding: 3px 0; border-bottom: 1px dashed #e3e8ee; } .tijdlijn b { color: #0B3D5C; }
+  .knoppen { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; align-items: center; }
+  button { padding: 8px 16px; border: 0; border-radius: 4px; font-weight: bold; cursor: pointer; }
+  .p { background: #0079C2; color: #fff; } .p:disabled { background: #9aa5b1; } .s { background: #e6eaee; }
+  #msg { margin-right: auto; font-weight: bold; } .fout { color: #c62828; } .ok { color: #1e5e2a; }
+  a { color: #0079C2; }
+</style>
+</head>
+<body>
+  <div class="bovenbalk">
+    <select id="keuze"><option>Laden…</option></select>
+    <label class="vink"><input type="checkbox" id="alleenOpen" checked> alleen open</label>
+  </div>
+  <div id="details"></div>
+  <div id="formulier" style="display:none">
+    <div class="rij">
+      <div><label class="k">Status</label><select id="status"><? for (const s of statussen) { ?><option><?= s ?></option><? } ?></select></div>
+      <div><label class="k">Partij</label><select id="partij"><option value="">– nog niet –</option><? for (const p of partijen) { ?><option><?= p ?></option><? } ?></select></div>
+      <div><label class="k">Prioriteit</label><select id="prioriteit"><option>Spoed</option><option>Normaal</option><option>Laag</option></select></div>
+      <div><label class="k">Categorie</label><select id="categorie"><? for (const c of categorieen) { ?><option><?= c ?></option><? } ?></select></div>
+    </div>
+    <div class="rij">
+      <div style="flex:2"><label class="k">Titel (kort)</label><input id="titel" maxlength="80"></div>
+      <div><label class="k">Uitgevoerd door</label><input id="uitvoerder" placeholder="bijv. DGV, Huisman"></div>
+    </div>
+    <div class="rij"><div><label class="k">Notitie toevoegen (komt met datum bovenaan)</label>
+      <textarea id="notitie" rows="2" placeholder="bijv. DGV belt bewoner maandag; monteur komt 20-11"></textarea></div></div>
+    <div class="doorzet">
+      <label class="vink"><input type="checkbox" id="doorzetten"> nu doorzetten naar de gekozen partij</label>
+      <label class="vink"><input type="radio" name="modus" value="concept" checked> als concept</label>
+      <label class="vink"><input type="radio" name="modus" value="versturen"> direct mailen</label>
+      <span style="flex:1"></span>
+      <label class="vink"><input type="checkbox" id="herinnering"> herinnering sturen</label>
+    </div>
+    <div class="knoppen">
+      <span id="msg"></span>
+      <button class="s" onclick="google.script.host.close()">Sluiten</button>
+      <button class="p" id="go">Opslaan</button>
+    </div>
+  </div>
+<script>
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  let data = [], huidige = null, naLaden = '';
+
+  function vulKeuze(voorkeur) {
+    const open = $('alleenOpen').checked;
+    const lijst = data.filter(m => !open || m.status !== 'Afgehandeld' || m.id === voorkeur);
+    $('keuze').innerHTML = lijst.length ? lijst.map(m =>
+      `<option value="${esc(m.id)}">${esc(m.id)} · Ulohôf ${esc(m.woning)} · ${esc(m.melder)} · ${esc(m.titel || m.categorie)}${m.status === 'Afgehandeld' ? ' ✔' : ''}</option>`).join('')
+      : '<option value="">Geen meldingen</option>';
+    if (voorkeur && lijst.some(m => m.id === voorkeur)) $('keuze').value = voorkeur;
+    toon();
+  }
+
+  function toon() {
+    huidige = data.find(m => m.id === $('keuze').value) || null;
+    $('formulier').style.display = huidige ? 'block' : 'none';
+    if (!huidige) { $('details').innerHTML = ''; return; }
+    const m = huidige, sk = String(m.status).split(' ')[0];
+    $('details').innerHTML = `<div class="kaart">
+      <h3>${esc(m.titel || '(geen titel)')}</h3>
+      <div><span class="label s-${esc(sk)}">${esc(m.status)}</span>${m.partij ? '<span class="label partij">' + esc(m.partij) + '</span>' : ''}${m.opvolgenNu ? '<span class="label laat">OPVOLGEN</span>' : ''}${m.prioriteit === 'Spoed' ? '<span class="label spoed">SPOED</span>' : ''}
+        <span class="meta">${esc(m.id)} · gemeld ${esc(m.datum)}${m.dagen !== '' ? ' · ' + esc(m.dagen) + ' dagen' : ''}${m.partij ? '' : ' · nog niet verdeeld'}${m.doorgezet ? ' · doorgezet ' + esc(m.doorgezet) : ''}${m.opvolgen ? ' · opvolgen ' + esc(m.opvolgen) : ''}${m.reactie ? ' · laatste reactie ' + esc(m.reactie) : ''}${m.herinneringen ? ' · ' + m.herinneringen + '× herinnerd' : ''}${m.afgehandeld ? ' · afgehandeld ' + esc(m.afgehandeld) : ''}</span></div>
+      <div class="meta" style="margin-top:4px">Ulohôf ${esc(m.woning)} · ${esc(m.melder)}${m.telefoon ? ' · ☎ ' + esc(m.telefoon) : ''}${m.email ? ' · ' + esc(m.email) : ''}${m.contact ? ' · ' + esc(m.contact) : ''}${m.fotos ? ' · <a href="' + esc(m.fotos) + '" target="_blank">foto\'s</a>' : ''}</div>
+      <div class="tekst">${esc(m.omschrijving)}</div>
+      ${m.notities ? '<div class="tekst" style="max-height:80px"><b>Notities</b>\n' + esc(m.notities) + '</div>' : ''}
+      ${m.log.length ? '<div class="tijdlijn">' + m.log.map(l => `<div><b>${esc(l.tijd)}</b> · ${esc(l.tekst)}</div>`).join('') + '</div>' : ''}
+    </div>`;
+    $('status').value = m.status; $('prioriteit').value = m.prioriteit || 'Normaal';
+    $('categorie').value = m.categorie; $('titel').value = m.titel; $('uitvoerder').value = m.uitvoerder;
+    $('partij').value = m.partij; $('doorzetten').checked = false;
+    $('notitie').value = ''; $('herinnering').checked = false; $('herinnering').disabled = !m.partij; $('msg').textContent = '';
+  }
+
+  function laad(voorkeur) {
+    google.script.run.withSuccessHandler(r => { data = r.meldingen; vulKeuze(voorkeur || r.gekozen);
+        if (naLaden) { $('msg').className = 'ok'; $('msg').textContent = '✔ ' + naLaden; naLaden = ''; } })
+      .withFailureHandler(e => { $('details').innerHTML = '<p class="fout">' + esc(e.message) + '</p>'; })
+      .meldingenVoorVenster();
+  }
+
+  $('keuze').onchange = toon;
+  $('alleenOpen').onchange = () => vulKeuze(huidige && huidige.id);
+  $('go').onclick = () => {
+    if (!huidige) return;
+    $('go').disabled = true; $('msg').className = ''; $('msg').textContent = 'Opslaan…';
+    google.script.run.withSuccessHandler(t => {
+        $('go').disabled = false; naLaden = t; laad(huidige.id);
+      })
+      .withFailureHandler(e => { $('go').disabled = false; $('msg').className = 'fout'; $('msg').textContent = e.message; })
+      .bewaarMeldingUpdate({ id: huidige.id, status: $('status').value, prioriteit: $('prioriteit').value, categorie: $('categorie').value,
+        titel: $('titel').value.trim(), uitvoerder: $('uitvoerder').value.trim(), notitie: $('notitie').value.trim(), herinnering: $('herinnering').checked,
+        partij: $('partij').value, doorzetten: $('doorzetten').checked ? document.querySelector('input[name=modus]:checked').value : '' });
+  };
+  laad();
+</script>
+</body>
+</html>

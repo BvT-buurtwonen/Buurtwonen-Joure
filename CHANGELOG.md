@@ -1,0 +1,198 @@
+# Versiegeschiedenis Buurtwonen Joure
+
+Gegenereerd uit `apps-script/Versie.gs` (VERSIEGESCHIEDENIS).
+
+## 1.9.0 – 2026-11-23
+
+- Melding bijwerken in het dashboard: 'bewoner informeren' – bij het doorzetten gaat er meteen een bevestiging naar de bewoner (vanuit joure@) met meldingsnummer en partij, bij spoed met het telefoonnummer van de partij
+- De tekst wordt automatisch opgesteld en past zich aan bij partij en prioriteit; je kunt hem vóór versturen aanpassen of als concept klaarzetten
+- Antwoorden van de bewoner komen ook bij jou binnen (Reply-To) en het verzenden staat in de notities en het logboek
+
+## 1.8.2 – 2026-11-17
+
+- Toegang tot dashboard, administratiepagina en menu voor Ramon Selhorst (r.selhorst@buurtzorgnederland.com)
+
+## 1.8.1 – 2026-11-17
+
+- Dashboard, tabblad Financieel: uploadveld voor het incassobestand (Rabobank CSV) met controle en boeken; grafiek en heatmap werken direct bij
+
+## 1.8.0 – 2026-11-17
+
+- Incassobestand inlezen: CSV-export van de incassobatch uit Rabo Business Banking → controle per regel (woning uit 'Ulohof N', maand uit 'Huur november 2026', bedrag t.o.v. maandhuur, al geboekt?) → in één keer boeken
+- Beschikbaar in menu 💶 Huurbetalingen en als derde tabblad op de administratiepagina
+- IBAN per woning wordt onthouden; dezelfde batch kan niet dubbel worden geboekt
+
+## 1.7.0 – 2026-11-17
+
+- Sociaal dossier per bewoner: in het woningpaneel contactpersonen (bijv. wijkteam gemeente, familie) met telefoon en e-mail, en een tijdlijn van signalen, contacten, afspraken en notities
+- Nieuw dashboardtabblad Sociaal: alle open punten en opvolgdata, zoeken, en alle contactpersonen (ook voor het hele complex)
+- Opvolgen met één klik (nieuwe regel + oude afsluiten); verstreken opvolgdata verschijnen bij Aandacht nodig
+- Nieuwe tabbladen Sociaal en Contactpersonen in de sheet
+
+## 1.6.1 – 2026-11-17
+
+- Eigen pagina voor de administratie: dashboardlink + ?pagina=betalingen, met alleen 'Betaling invoeren' en 'Maand afvinken', de stand van deze maand en de laatst ingevoerde betalingen
+- Menu 💶 Huurbetalingen → 'Link voor de administratie…' toont de link om te versturen
+
+## 1.6.0 – 2026-11-17
+
+- Nieuw menu 💶 Huurbetalingen: 'Betaling invoeren…' met maandhuur, achterstand, voorgesteld bedrag en automatische verdeling over openstaande maanden (oudste eerst, rest vooruit), plus waarschuwingen bij afwijkingen
+- 'Maand afvinken…': alle woningen van één maand in één scherm; vink aan wie betaald heeft (snelknoppen voor alles of alleen incasso)
+- Elke invoer wordt opgeteld in Huurbetalingen met een notitie per cel, en vastgelegd in het nieuwe tabblad Betalingsregels en in Log; ontbrekende maandkolommen worden automatisch toegevoegd
+
+## 1.5.17 – 2026-11-17
+
+- Mappen 'Ulohôf NaN' worden niet meer aangemaakt (regel zonder woningnummer in Woningen) en de lege exemplaren worden opgeruimd
+
+## 1.5.16 – 2026-11-17
+
+- Contactblad MVGM Zorgvastgoed verwerkt: spoednummer 088 432 47 80 optie 2 (24/7), adressen en Sven Dröge in Partijen; MVGM beheer, Debiteuren en Secretariaat als contacten in tabblad Gebouw
+
+## 1.5.15 – 2026-11-17
+
+- Reacties van DGV/MVGM die in een andere mailbox binnenkwamen (bv. vastgoed@) kun je doorsturen naar je eigen mailbox: Gmail ophalen koppelt ze als reactie van de oorspronkelijke afzender
+
+## 1.5.14 – 2026-11-17
+
+- MVGM: meldingen gaan naar zorgvastgoed@mvgm.nl met Sven Dröge (s.droge@mvgm.nl) in cc
+
+## 1.5.13 – 2026-11-17
+
+- Dashboard laadt weer: het script staat als tekst in DashboardScript.gs, zodat Google's HTML-controle ('Onjuist opgemaakte HTML-content') het niet meer afkeurt
+
+## 1.5.12 – 2026-11-17
+
+- Dashboard: het script wordt los opgehaald en gestart (DashboardCode), zodat de verwerking van de pagina door Google het niet meer kan breken
+
+## 1.5.11 – 2026-11-17
+
+- Dashboard toont een eventuele scriptfout met regelnummer bovenaan de pagina (voor foutopsporing)
+
+## 1.5.10 – 2026-11-17
+
+- Dashboard: logo wordt apart geladen, waardoor de pagina een kwart kleiner is; daarmee is 'Dashboard laden…' met SyntaxError opgelost
+
+## 1.5.9 – 2026-11-17
+
+- Dashboard wordt zonder template-verwerking geladen, zodat speciale tekens het script van de pagina niet meer kunnen breken
+
+## 1.5.8 – 2026-11-17
+
+- Dashboard bleef hangen op 'Dashboard laden…' (fout in de pagina door een escape-teken); opgelost
+
+## 1.5.7 – 2026-11-17
+
+- Nieuwe melding: lukt doorzetten niet (bv. geen 'Verzenden als' voor joure@), dan blijft de melding geregistreerd en krijg je een duidelijke waarschuwing in plaats van een foutmelding – zo ontstaan geen dubbele meldingen
+
+## 1.5.6 – 2026-11-17
+
+- Verhuizen stopt ruim binnen de tijdslimiet van Google (na ±3,5 minuut) en toont de voortgang direct in de kolom Status
+- Documenten registreren gebeurt na het verhuizen via 'Woningmappen bijwerken' in plaats van in dezelfde run
+
+## 1.5.5 – 2026-11-17
+
+- Verhuisplan: foutmelding 'gegevensvalidatie' bij opnieuw plan maken opgelost (oude keuzelijst werd niet gewist)
+
+## 1.5.4 – 2026-11-17
+
+- Verhuisplan: bestaande woningmappen (Ulohof 1 … 26) worden samengevoegd met de nieuwe mappen Ulohôf 01 … 26, inhoud op soort in de vaste submappen
+- Genummerde themamappen (zoals '01 …' in Algemeen) worden niet meer aangezien voor contracten per bouwnummer
+- De map waarin de Joure-sheet staat krijgt als voorstel 00 Applicatie
+
+## 1.5.3 – 2026-11-17
+
+- Verhuisplan: je kiest zelf de oude map en kunt meerdere oude mappen aan één plan toevoegen
+- Mappen met submappen per bouwnummer worden ook dieper in de oude map gevonden en per woning verdeeld
+
+## 1.5.2 – 2026-11-17
+
+- Nieuwe hoofdmap 06 Wachtlijst: alles van de wachtlijst (formulier, antwoorden, inschrijvingen) gaat bij het verhuizen naar een eigen map
+
+## 1.5.1 – 2026-11-17
+
+- Verhuizen naar een nieuwe, schone hoofdmap: eerst een verhuisplan (tabblad Verhuisplan) met per onderdeel een voorgestelde bestemming, daarna met één klik uitvoeren
+- Nieuwe hoofdmap 00 Applicatie voor de sheet, updates/back-ups en meldingsfoto's
+- Contractmap met submappen per bouwnummer wordt automatisch herkend en per huisnummer verdeeld
+
+## 1.5.0 – 2026-11-17
+
+- Nieuwe mappenstructuur naast de sheet: 01 Woningdossiers Ulohôf (map per huisnummer met 5 vaste submappen) t/m 09 Archief
+- Contracten uit de mappen per bouwnummer worden verplaatst naar de woningmap van het juiste huisnummer en geregistreerd in nieuw tabblad Documenten
+- Gemini leest huurcontracten uit (huurder, ingangsdatum, huur, servicekosten, borg) als voorstel met afwijkingen; lege contractvelden aanvullen met één klik
+- Menu Contractdocumenten met 'Drive-structuur tonen'; dashboard toont per woning de map en de documenten
+
+## 1.4.4 – 2026-11-17
+
+- Werkt met joure@ als gemachtigde mailbox: mails gaan vanuit joure@ via 'Verzenden als' in je eigen Gmail
+- Antwoorden komen binnen bij joure@ én bij jou (Reply-To), zodat ze automatisch aan de melding worden gekoppeld
+- Gmail ophalen en automatisch ophalen werken weer vanuit je eigen account
+
+## 1.4.3 – 2026-11-17
+
+- Reacties die via de groep joure@ binnenkomen ('DGV via Joure Buurtwonen') worden nu herkend en op de woning en melding in de tijdlijn gezet
+- Antwoorden van collega's (@buurtwonen.nl) in dezelfde mailwisseling komen in de tijdlijn als 'Bericht', zonder de status te veranderen
+- Tijdlijn toont het tijdstip van de e-mail zelf; niets wordt dubbel gekoppeld
+
+## 1.4.2 – 2026-11-17
+
+- E-mails naar DGV/MVGM gaan altijd vanuit joure@buurtwonen.nl; lukt dat niet, dan wordt er niets verstuurd en krijg je uitleg
+- Gmail-meldingen en reacties worden alleen uit de mailbox van joure@ gelezen
+- Versie-informatie en dashboard tonen onder welk account je werkt
+
+## 1.4.1 – 2026-11-17
+
+- Contactgegevens MVGM ingevuld: Sven Dröge, technisch manager MVGM Zorgvastgoed (s.droge@mvgm.nl)
+
+## 1.4.0 – 2026-11-17
+
+- Klachten per partij: per melding kies je DGV of MVGM; nieuw tabblad Partijen met e-mail en reactietermijn
+- Statussen: Nieuw → Doorgezet → Reactie ontvangen → In uitvoering → Gereed – controleren → Afgehandeld
+- Opvolgen: na de reactietermijn (5 werkdagen) een signaal en met één klik een herinnering
+- Antwoorden van DGV/MVGM met het meldingsnummer in het onderwerp worden automatisch aan de melding gekoppeld
+- Meldingenoverzicht opnieuw ingedeeld: Opvolgen nu, Te verdelen, per partij, Gereed, Afgehandeld; dashboard met kolommen per partij
+- Meldingen uit Gmail krijgen geen automatisch DGV-concept meer: ze komen bij 'Te verdelen'
+
+## 1.3.3 – 2026-11-16
+
+- Reparatie: lijsten open/afgehandelde meldingen in het Meldingenoverzicht gaven nog een parseerfout
+
+## 1.3.2 – 2026-11-16
+
+- Reparatie: #ERROR! in Meldingenoverzicht en Doorlooptijd door de Nederlandse taalinstelling van de sheet; formules worden nu automatisch omgezet
+
+## 1.3.1 – 2026-11-16
+
+- Nieuw: dashboard als web-app (Overzicht met plattegrond, Woningen, Meldingen, Huurders & contracten, Financieel, Logboek)
+- Meldingen aanmaken en bijwerken vanuit het dashboard; Gmail ophalen met één knop
+- Menu: 📊 Dashboard openen
+- (1.3.1: pagina hernoemd naar DashboardPagina; 1.3.0 kon niet worden geüpload)
+
+## 1.2.1 – 2026-11-16
+
+- Reparatie: kolom Doorlooptijd werd niet herkend, waardoor het Meldingenoverzicht niet werd gemaakt
+
+## 1.2.0 – 2026-11-16
+
+- Nieuw venster 'Melding bijwerken…': status, prioriteit, uitvoerder, notities met datum, tijdlijn, herinnering aan DGV
+- Nieuw tabblad 'Meldingenoverzicht': tegels, open meldingen (spoed eerst) en recent afgehandeld
+- Tabblad Meldingen opgeschoond: kolom Titel, nieuwste bovenaan, lange teksten afgekapt, technische kolommen verborgen
+
+## 1.1.1 – 2026-11-16
+
+- Plattegrond: 'Ulohôf 14' in plaats van 'Woning 14'
+
+## 1.1.0 – 2026-11-16
+
+- Eigen naam Buurtwonen Joure, los van het Gebouwdossier: menu, titel, Drive-mappen, updatebestanden en beheermap
+- Updatebestanden heten voortaan BuurtwonenJoure-update-x.y.z.dat
+
+## 1.0.1 – 2026-11-16
+
+- Plattegrond: alleen het woningnummer in de bovenste regel (zonder m² en hoek/tussen)
+
+## 1.0.0 – 2026-11-16
+
+- Eerste versie: Plattegrond, Woningen, Huurders, Contracten, Meldingen, Huurbetalingen, Financieel, Gebouw, Log
+- Meldingen uit Gmail: echte klachttekst i.p.v. handtekening, geen dubbele registraties, foto's in Drive
+- Updatesysteem met .dat-bestanden, back-up en terugzetten
+

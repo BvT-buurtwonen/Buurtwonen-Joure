@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<style>
+  body { font-family: Arial, sans-serif; font-size: 14px; color: #1f2933; margin: 0; background: #F4F7FA; }
+  header { background: #0B3D5C; color: #fff; padding: 14px 24px; display: flex; align-items: center; gap: 14px; }
+  header img { height: 34px; background: #fff; border-radius: 6px; padding: 4px 8px; }
+  header h1 { font-size: 18px; margin: 0; } header .sub { font-size: 12px; opacity: .8; }
+  main { max-width: 900px; margin: 18px auto; padding: 0 16px; }
+  .stand { display: flex; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+  .tegel { flex: 1; min-width: 150px; background: #fff; border-radius: 10px; padding: 12px 16px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .tegel .l { font-size: 11px; color: #6b7785; text-transform: uppercase; letter-spacing: .4px; }
+  .tegel .w { font-size: 22px; font-weight: bold; color: #0B3D5C; margin-top: 2px; }
+  .tegel.oranje .w { color: #B45309; } .tegel.groen .w { color: #1E5E2A; }
+  .tabs { display: flex; gap: 8px; margin-bottom: -1px; }
+  .tab { padding: 12px 22px; border-radius: 10px 10px 0 0; background: #e3e9ef; color: #0B3D5C; font-weight: bold; cursor: pointer; border: 0; font-size: 15px; }
+  .tab.actief { background: #fff; color: #0079C2; }
+  .paneel { background: #fff; border-radius: 0 10px 10px 10px; padding: 16px 18px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .recent { margin-top: 16px; background: #fff; border-radius: 10px; padding: 12px 18px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .recent h2 { font-size: 14px; color: #0B3D5C; margin: 0 0 6px; }
+  .recent div.r { display: flex; gap: 10px; padding: 5px 0; border-bottom: 1px solid #eef1f4; font-size: 13px; }
+  .recent .d { color: #6b7785; width: 90px; } .recent .b { margin-left: auto; font-weight: bold; }
+
+  #paneelA { font-family: Arial, sans-serif; font-size: 13px; color: #1f2933; margin: 14px; }
+  select, input, textarea { box-sizing: border-box; padding: 6px 8px; border: 1px solid #c9d3dc; border-radius: 4px; font: inherit; width: 100%; }
+  select:focus, input:focus, textarea:focus { border-color: #0079C2; outline: none; }
+  label.k { display: block; font-weight: bold; color: #0B3D5C; margin-bottom: 3px; font-size: 12px; }
+  .rij { display: flex; gap: 10px; margin-top: 10px; } .rij > div { flex: 1; }
+  .kaart { border: 1px solid #d5dde5; border-radius: 6px; padding: 10px 12px; margin-top: 10px; background: #f7f9fb; }
+  .kaart h3 { margin: 0 0 2px; font-size: 15px; color: #0B3D5C; }
+  .meta { color: #6b7785; font-size: 12px; }
+  table { border-collapse: collapse; width: 100%; margin-top: 6px; font-size: 12px; }
+  th, td { padding: 3px 6px; text-align: right; border-bottom: 1px solid #e3e8ee; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: #6b7785; font-weight: normal; }
+  .ok { color: #1E5E2A; } .open { color: #B45309; font-weight: bold; } .min { color: #C62828; font-weight: bold; }
+  .achter { margin-top: 6px; font-weight: bold; }
+  .snel { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .snel button { padding: 4px 10px; background: #e6eaee; border: 0; border-radius: 12px; font-size: 12px; cursor: pointer; font-weight: normal; }
+  .verdeling { margin-top: 10px; padding: 8px 10px; background: #EEF6FC; border-radius: 6px; font-size: 12px; }
+  .verdeling div { padding: 2px 0; }
+  .waarsch { margin-top: 8px; padding: 8px 10px; background: #FFF3E0; color: #8A5A00; border-radius: 6px; font-size: 12px; display: none; }
+  .modus { display: flex; gap: 14px; align-items: center; margin-top: 8px; font-size: 12px; }
+  .modus label { display: flex; gap: 5px; align-items: center; } .modus input[type=radio] { width: auto; }
+  .knoppen { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; align-items: center; }
+  button { padding: 8px 16px; border: 0; border-radius: 4px; font-weight: bold; cursor: pointer; }
+  .p { background: #0079C2; color: #fff; } .p:disabled { background: #9aa5b1; } .s { background: #e6eaee; }
+  #msg { flex: 1; font-size: 12px; } .fout { color: #C62828; } .goed { color: #1E5E2A; }
+
+  #paneelB { font-family: Arial, sans-serif; font-size: 13px; color: #1f2933; margin: 14px; }
+  select, input { box-sizing: border-box; padding: 5px 7px; border: 1px solid #c9d3dc; border-radius: 4px; font: inherit; }
+  label.k { display: block; font-weight: bold; color: #0B3D5C; margin-bottom: 3px; font-size: 12px; }
+  .boven { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+  .snel { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+  .snel button { padding: 4px 10px; background: #e6eaee; border: 0; border-radius: 12px; font-size: 12px; cursor: pointer; font-weight: normal; }
+  .lijst { max-height: 440px; overflow: auto; margin-top: 10px; border: 1px solid #e3e8ee; border-radius: 6px; }
+  #paneelB table { border-collapse: collapse; width: 100%; font-size: 12px; }
+  #paneelB th { position: sticky; top: 0; background: #0079C2; color: #fff; padding: 6px; text-align: left; font-weight: bold; }
+  #paneelB td { padding: 4px 6px; border-bottom: 1px solid #eef1f4; }
+  td.n, th.n { text-align: right; } td input.bedrag { width: 90px; text-align: right; } td select { width: 120px; }
+  tr.klaar #paneelB td { color: #1E5E2A; background: #F3FAF2; } tr.gekozen #paneelB td { background: #EEF6FC; }
+  .open { color: #B45309; font-weight: bold; } .geen { color: #9aa5b1; }
+  .som { margin-top: 8px; font-size: 12px; color: #0B3D5C; font-weight: bold; }
+  .knoppen { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; align-items: center; }
+  button { padding: 8px 16px; border: 0; border-radius: 4px; font-weight: bold; cursor: pointer; }
+  .p { background: #0079C2; color: #fff; } .p:disabled { background: #9aa5b1; } .s { background: #e6eaee; }
+  #msg { flex: 1; font-size: 12px; } .fout { color: #C62828; } .goed { color: #1E5E2A; }
+
+  #paneelA, #paneelB { margin: 0; }
+  #paneelB th, #paneelB td { text-align: left; } #paneelB th.n, #paneelB td.n { text-align: right; }
+  .inc-uitleg { color: #6b7785; font-size: 12px; margin-bottom: 8px; }
+  .inc-info { margin: 10px 0 6px; font-size: 13px; color: #0B3D5C; }
+  .inc-lijst { max-height: 430px; overflow: auto; border: 1px solid #e3e8ee; border-radius: 6px; }
+  .inc-lijst:empty { border: 0; }
+  .inc-lijst table { border-collapse: collapse; width: 100%; font-size: 12px; }
+  .inc-lijst th { position: sticky; top: 0; background: #0079C2; color: #fff; padding: 6px; text-align: left; }
+  .inc-lijst td { padding: 4px 6px; border-bottom: 1px solid #eef1f4; text-align: left; }
+  .inc-lijst .n { text-align: right; } .inc-lijst select { width: 170px; padding: 3px; }
+  .inc-lijst td.ok { color: #1E5E2A; } .inc-lijst td.let { color: #B45309; font-weight: bold; } .inc-lijst td.grijs, .inc-lijst tr.uit td { color: #9aa5b1; }
+  .inc-voet { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; align-items: center; }
+  .inc-msg { flex: 1; font-size: 12px; } .inc-msg.fout { color: #C62828; } .inc-msg.goed { color: #1E5E2A; }
+</style>
+</head>
+<body>
+<header><img id="logoImg" alt="Buurtwonen" src=""><div><h1>Huurbetalingen Ulohôf Joure</h1><div class="sub" id="wie">Invoeren voor de administratie</div></div></header>
+<main>
+  <div class="stand" id="stand"></div>
+  <div class="tabs"><button class="tab actief" id="tabA">Betaling invoeren</button><button class="tab" id="tabB">Maand afvinken</button><button class="tab" id="tabC">Incassobestand inlezen</button></div>
+  <div class="paneel">
+    <div id="paneelA">
+  <div class="rij" style="margin-top:0">
+    <div style="flex:2"><label class="k">Woning / huurder</label><select id="woning"><option value="">Laden…</option></select></div>
+    <div><label class="k">Datum ontvangst</label><input id="datum" type="date"></div>
+  </div>
+  <div id="kaart" class="kaart" style="display:none"></div>
+  <div class="rij">
+    <div><label class="k">Bedrag (€)</label><input id="bedrag" inputmode="decimal" placeholder="bijv. 970,00 (negatief = terugboeking)"></div>
+    <div><label class="k">Betaalwijze</label><select id="wijze"></select></div>
+  </div>
+  <div class="snel" id="snel"></div>
+  <div class="modus">
+    <label><input type="radio" name="modus" value="auto" checked> Automatisch verdelen (oudste openstaande maand eerst)</label>
+    <label><input type="radio" name="modus" value="een"> Alles voor maand</label>
+    <select id="maand" style="width:130px" disabled></select>
+  </div>
+  <div class="verdeling" id="verdeling" style="display:none"></div>
+  <div class="waarsch" id="waarsch"></div>
+  <div class="rij">
+    <div><label class="k">Kenmerk / omschrijving bank</label><input id="kenmerk" placeholder="optioneel"></div>
+    <div><label class="k">Notitie</label><input id="notitie" placeholder="optioneel, bijv. betalingsregeling"></div>
+  </div>
+  <div class="knoppen">
+    <span id="msg"></span>
+    
+    <button class="p" id="go" disabled>Betaling opslaan</button>
+  </div>
+
+</div>
+    <div id="paneelC" style="display:none"></div>
+    <div id="paneelB" style="display:none">
+  <div class="boven">
+    <div><label class="k">Maand</label><select id="m_maand"></select></div>
+    <div><label class="k">Datum ontvangst</label><input id="m_datum" type="date"></div>
+    <div><label class="k">Standaard betaalwijze</label><select id="m_wijze"></select></div>
+  </div>
+  <div class="snel">
+    <button id="m_alles">Alle openstaande aanvinken</button>
+    <button id="m_incasso">Alleen incasso aanvinken</button>
+    <button id="m_niets">Niets aanvinken</button>
+  </div>
+  <div class="lijst"><table><thead><tr>
+    <th></th><th>Woning</th><th>Huurder</th><th class="n">Verwacht</th><th class="n">Al ontvangen</th><th class="n">Nu ontvangen (€)</th><th>Betaalwijze</th>
+  </tr></thead><tbody id="m_rijen"></tbody></table></div>
+  <div class="som" id="m_som"></div>
+  <div class="knoppen">
+    <span id="m_msg"></span>
+    
+    <button class="p" id="m_go" disabled>Aangevinkte betalingen opslaan</button>
+  </div>
+
+</div>
+  </div>
+  <div class="recent"><h2>Laatst ingevoerd</h2><div id="recent">Laden…</div></div>
+</main>
+<script>
+(function () {
+
+var G = null, W = null, VERDELING = [];
+window.herlaadA = function () { google.script.run.withSuccessHandler(function (g) { var nr = W && W.nr; init(g); if (nr) { $('woning').value = nr; kiesWoning(); } }).betalingGegevens(); };
+function $(id) { return document.getElementById(id); }
+function maak(tag, tekst, cls) { var e = document.createElement(tag); if (tekst != null) e.textContent = tekst; if (cls) e.className = cls; return e; }
+function eur(n) { return '€ ' + Number(n || 0).toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function getal(s) { s = String(s || '').replace(/[€\s]/g, ''); if (s.indexOf(',') >= 0) s = s.replace(/\./g, '').replace(',', '.'); var n = Number(s); return isNaN(n) ? null : Math.round(n * 100) / 100; }
+var MND = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+function mNaam(k) { var p = k.split('-'); return MND[Number(p[1]) - 1] + ' ' + p[0]; }
+function volgende(k) { var p = k.split('-').map(Number); p[1]++; if (p[1] > 12) { p[1] = 1; p[0]++; } return p[0] + '-' + (p[1] < 10 ? '0' : '') + p[1]; }
+function dagenIn(k) { var p = k.split('-').map(Number); return new Date(p[0], p[1], 0).getDate(); }
+
+/** Verwacht bedrag per maand, met pro rata eerste en laatste maand. */
+function verwacht(w, k) {
+  if (!w.perMaand) return 0;
+  // Ingangsdatum onbekend: vóór de eerste betaling niets verwacht; een lagere eerste betaling telt als pro rata start
+  if (!w.ingang) {
+    var eerste = Object.keys(w.bedragen).filter(function (m) { return w.bedragen[m]; }).sort()[0];
+    if (eerste && k < eerste) return 0;
+    if (eerste && k === eerste && w.bedragen[k] > 0 && w.bedragen[k] < w.perMaand) return Math.round(w.bedragen[k] * 100) / 100;
+  }
+  if (w.ingang && k < w.ingang.slice(0, 7)) return 0;
+  if (w.einde && k > w.einde.slice(0, 7)) return 0;
+  var f = 1, d = dagenIn(k);
+  if (w.ingang && w.ingang.slice(0, 7) === k) f = (d - Number(w.ingang.slice(8, 10)) + 1) / d;
+  if (w.einde && w.einde.slice(0, 7) === k) f = Math.min(f, Number(w.einde.slice(8, 10)) / d);
+  return Math.round(w.perMaand * f * 100) / 100;
+}
+function eersteMaand(w) {
+  var k = G.maanden[0];
+  if (w.ingang && w.ingang.slice(0, 7) > k) k = w.ingang.slice(0, 7);
+  else if (!w.ingang) { for (var i = 0; i < G.maanden.length; i++) if (w.bedragen[G.maanden[i]] != null) { k = G.maanden[i]; break; } }
+  return k;
+}
+/** Maanden vanaf start t/m huidige maand met verwacht, ontvangen en open. */
+function overzicht(w) {
+  var nu = G.vandaag.slice(0, 7), uit = [], k = eersteMaand(w);
+  while (k <= nu) {
+    var v = verwacht(w, k), o = Number(w.bedragen[k] || 0);
+    uit.push({ maand: k, verwacht: v, ontvangen: o, open: Math.round((v - o) * 100) / 100 });
+    k = volgende(k);
+  }
+  return uit;
+}
+
+function init(g) {
+  G = g;
+  var s = $('woning'); s.innerHTML = '';
+  s.appendChild(maak('option', '– kies een woning –')).value = '';
+  g.woningen.forEach(function (w) {
+    var o = maak('option', 'Ulohôf ' + w.nr + ' – ' + (w.huurder || 'geen huurder'));
+    o.value = w.nr; s.appendChild(o);
+  });
+  var wz = $('wijze'); wz.innerHTML = '';
+  g.wijzen.forEach(function (x) { var o = maak('option', x); o.value = x; wz.appendChild(o); });
+  $('datum').value = g.vandaag;
+  var m = $('maand'); m.innerHTML = '';
+  var lijst = g.maanden.slice(); var extra = volgende(lijst[lijst.length - 1]);
+  for (var i = 0; i < 3; i++) { lijst.push(extra); extra = volgende(extra); }
+  lijst.forEach(function (k) { var o = maak('option', mNaam(k)); o.value = k; m.appendChild(o); });
+  m.value = g.vandaag.slice(0, 7);
+}
+
+function kiesWoning() {
+  W = G.woningen.filter(function (w) { return String(w.nr) === $('woning').value; })[0] || null;
+  var k = $('kaart'); k.innerHTML = ''; $('snel').innerHTML = '';
+  if (!W) { k.style.display = 'none'; bereken(); return; }
+  k.style.display = 'block';
+  k.appendChild(maak('h3', 'Ulohôf ' + W.nr + ' · ' + (W.huurder || 'geen huurder')));
+  k.appendChild(maak('div', [W.contract || 'geen lopend contract', 'maandhuur ' + eur(W.perMaand),
+    W.betaalwijze ? 'betaalt via ' + W.betaalwijze.toLowerCase() : '', W.ingang ? 'ingang ' + W.ingang.split('-').reverse().join('-') : 'ingangsdatum onbekend',
+    W.einde ? 'einde ' + W.einde.split('-').reverse().join('-') : ''].filter(String).join(' · '), 'meta'));
+  var ov = overzicht(W), t = maak('table'), kop = maak('tr');
+  ['Maand', 'Verwacht', 'Ontvangen', 'Open'].forEach(function (x) { kop.appendChild(maak('th', x)); });
+  t.appendChild(kop);
+  ov.slice(-6).forEach(function (r) {
+    var tr = maak('tr');
+    tr.appendChild(maak('td', mNaam(r.maand)));
+    tr.appendChild(maak('td', eur(r.verwacht)));
+    tr.appendChild(maak('td', r.ontvangen ? eur(r.ontvangen) : '–'));
+    tr.appendChild(maak('td', r.open > 0.5 ? eur(r.open) : (r.open < -0.5 ? 'te veel ' + eur(-r.open) : '✓'), r.open > 0.5 ? 'open' : (r.open < -0.5 ? 'min' : 'ok')));
+    t.appendChild(tr);
+  });
+  k.appendChild(t);
+  var achter = ov.reduce(function (s, r) { return s + (r.open > 0.5 ? r.open : 0); }, 0);
+  var teveel = ov.reduce(function (s, r) { return s + (r.open < -0.5 ? -r.open : 0); }, 0);
+  var saldo = Math.round((achter - teveel) * 100) / 100;
+  k.appendChild(maak('div', saldo > 0.5 ? 'Achterstand t/m deze maand: ' + eur(saldo) : (saldo < -0.5 ? 'Vooruitbetaald / tegoed: ' + eur(-saldo) : 'Geen achterstand'), 'achter ' + (saldo > 0.5 ? 'open' : 'ok')));
+  // Snelknoppen
+  var sn = $('snel');
+  function knop(t, v) { var b = maak('button', t); b.onclick = function () { $('bedrag').value = String(v).replace('.', ','); bereken(); }; sn.appendChild(b); }
+  var oudste = ov.filter(function (r) { return r.open > 0.5; })[0];
+  if (oudste) knop('Oudste open maand: ' + eur(oudste.open), oudste.open);
+  if (W.perMaand) knop('Maandhuur: ' + eur(W.perMaand), W.perMaand);
+  if (saldo > 0.5 && (!oudste || Math.abs(saldo - oudste.open) > 0.5)) knop('Hele achterstand: ' + eur(saldo), saldo);
+  if (W.betaalwijze && G.wijzen.indexOf(W.betaalwijze) >= 0) $('wijze').value = W.betaalwijze;
+  if (!$('bedrag').value) $('bedrag').value = String(oudste ? oudste.open : W.perMaand).replace('.', ',');
+  bereken();
+}
+
+/** Stelt de verdeling op en toont waarschuwingen. */
+function bereken() {
+  VERDELING = []; var w = [], v = $('verdeling'), b = getal($('bedrag').value);
+  v.innerHTML = ''; v.style.display = 'none';
+  var een = document.querySelector('input[name=modus]:checked').value === 'een';
+  $('maand').disabled = !een;
+  if (W && b) {
+    if (een || b < 0) {
+      var k = $('maand').value;
+      if (b < 0 && !een) { var met = G.maanden.filter(function (m) { return W.bedragen[m]; }); k = met.length ? met[met.length - 1] : G.vandaag.slice(0, 7); $('maand').value = k; }
+      VERDELING = [{ maand: k, bedrag: b }];
+    } else {
+      var rest = b, ov = overzicht(W);
+      ov.forEach(function (r) { if (rest > 0.004 && r.open > 0.5) { var x = Math.min(rest, r.open); VERDELING.push({ maand: r.maand, bedrag: Math.round(x * 100) / 100 }); rest -= x; } });
+      var k2 = volgende(G.vandaag.slice(0, 7)), n = 0;
+      while (rest > 0.004 && n < 24) {
+        var ver = verwacht(W, k2) || W.perMaand, al = Number(W.bedragen[k2] || 0), ruimte = Math.max(ver - al, 0);
+        var x2 = (ruimte > 0.5 && n < 23) ? Math.min(rest, ruimte) : rest;
+        if (x2 > 0.004) { VERDELING.push({ maand: k2, bedrag: Math.round(x2 * 100) / 100 }); rest -= x2; }
+        k2 = volgende(k2); n++;
+      }
+      if (!VERDELING.length) VERDELING = [{ maand: G.vandaag.slice(0, 7), bedrag: b }];
+    }
+    v.style.display = 'block';
+    v.appendChild(maak('div', 'Wordt geboekt als:')).style.fontWeight = 'bold';
+    VERDELING.forEach(function (x) {
+      var na = Number(W.bedragen[x.maand] || 0) + x.bedrag, ver = verwacht(W, x.maand);
+      var t = mNaam(x.maand) + ': ' + eur(x.bedrag) + ' → totaal ' + eur(na) + (ver ? ' van ' + eur(ver) : '') +
+        (x.maand > G.vandaag.slice(0, 7) ? ' (vooruitbetaling)' : '');
+      v.appendChild(maak('div', t));
+      if (ver && na > ver + 0.5) w.push(mNaam(x.maand) + ' wordt hoger dan verwacht (' + eur(na) + ' i.p.v. ' + eur(ver) + '). Dubbel ingevoerd?');
+      if (!ver && x.bedrag > 0 && W.ingang && x.maand < W.ingang.slice(0, 7)) w.push(mNaam(x.maand) + ' ligt vóór de ingangsdatum van het contract.');
+    });
+    if (!W.contract) w.push('Er is geen lopend contract voor deze woning.');
+    if (W.perMaand && b > 0 && Math.abs(b - W.perMaand) > 0.5 && b % W.perMaand > 0.5 && W.perMaand - (b % W.perMaand) > 0.5)
+      w.push('Bedrag wijkt af van de maandhuur (' + eur(W.perMaand) + ').');
+    if (b < 0) w.push('Negatief bedrag: wordt geboekt als terugboeking/storno op ' + mNaam(VERDELING[0].maand) + '. Kies betaalwijze "Terugbetaling / storno".');
+    if ($('datum').value > G.vandaag) w.push('De datum van ontvangst ligt in de toekomst.');
+  }
+  var ws = $('waarsch'); ws.innerHTML = '';
+  w.forEach(function (x) { ws.appendChild(maak('div', '⚠ ' + x)); });
+  ws.style.display = w.length ? 'block' : 'none';
+  $('go').disabled = !(W && VERDELING.length);
+}
+
+function opslaan() {
+  if (!W || !VERDELING.length) return;
+  $('go').disabled = true; $('msg').className = ''; $('msg').textContent = 'Opslaan…';
+  google.script.run
+    .withSuccessHandler(function (t) {
+      $('msg').className = 'goed'; $('msg').textContent = '✓ ' + t;
+      $('bedrag').value = ''; $('kenmerk').value = ''; $('notitie').value = '';
+      var nr = W.nr; if (window.naOpslaan) window.naOpslaan('a');
+      google.script.run.withSuccessHandler(function (g) { init(g); $('woning').value = nr; kiesWoning(); $('bedrag').value = ''; bereken(); }).betalingGegevens();
+    })
+    .withFailureHandler(function (e) { $('msg').className = 'fout'; $('msg').textContent = 'Fout: ' + e.message; $('go').disabled = false; })
+    .bewaarBetaling({ nr: W.nr, datum: $('datum').value, wijze: $('wijze').value, kenmerk: $('kenmerk').value.trim(), notitie: $('notitie').value.trim(), verdeling: VERDELING });
+}
+
+$('woning').onchange = function () { $('bedrag').value = ''; kiesWoning(); };
+$('bedrag').oninput = bereken; $('maand').onchange = bereken; $('datum').onchange = bereken;
+Array.prototype.forEach.call(document.querySelectorAll('input[name=modus]'), function (r) { r.onchange = bereken; });
+$('go').onclick = opslaan;
+google.script.run.withSuccessHandler(init)
+  .withFailureHandler(function (e) { $('msg').className = 'fout'; $('msg').textContent = 'Laden mislukt: ' + e.message; })
+  .betalingGegevens();
+
+})();
+</script>
+<script>
+(function () {
+
+var G = null, RIJEN = [];
+window.herlaadB = function () { google.script.run.withSuccessHandler(function (g) { var k = $('m_maand').value; init(g); if (k) $('m_maand').value = k; bouw(); }).betalingGegevens(); };
+function $(id) { return document.getElementById(id); }
+function maak(tag, tekst, cls) { var e = document.createElement(tag); if (tekst != null) e.textContent = tekst; if (cls) e.className = cls; return e; }
+function eur(n) { return '€ ' + Number(n || 0).toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function getal(s) { s = String(s || '').replace(/[€\s]/g, ''); if (s.indexOf(',') >= 0) s = s.replace(/\./g, '').replace(',', '.'); var n = Number(s); return isNaN(n) ? null : Math.round(n * 100) / 100; }
+var MND = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
+function mNaam(k) { var p = k.split('-'); return MND[Number(p[1]) - 1] + ' ' + p[0]; }
+function volgende(k) { var p = k.split('-').map(Number); p[1]++; if (p[1] > 12) { p[1] = 1; p[0]++; } return p[0] + '-' + (p[1] < 10 ? '0' : '') + p[1]; }
+function dagenIn(k) { var p = k.split('-').map(Number); return new Date(p[0], p[1], 0).getDate(); }
+function verwacht(w, k) {
+  if (!w.perMaand) return 0;
+  // Ingangsdatum onbekend: vóór de eerste betaling niets verwacht; een lagere eerste betaling telt als pro rata start
+  if (!w.ingang) {
+    var eerste = Object.keys(w.bedragen).filter(function (m) { return w.bedragen[m]; }).sort()[0];
+    if (eerste && k < eerste) return 0;
+    if (eerste && k === eerste && w.bedragen[k] > 0 && w.bedragen[k] < w.perMaand) return Math.round(w.bedragen[k] * 100) / 100;
+  }
+  if (w.ingang && k < w.ingang.slice(0, 7)) return 0;
+  if (w.einde && k > w.einde.slice(0, 7)) return 0;
+  var f = 1, d = dagenIn(k);
+  if (w.ingang && w.ingang.slice(0, 7) === k) f = (d - Number(w.ingang.slice(8, 10)) + 1) / d;
+  if (w.einde && w.einde.slice(0, 7) === k) f = Math.min(f, Number(w.einde.slice(8, 10)) / d);
+  return Math.round(w.perMaand * f * 100) / 100;
+}
+
+function init(g) {
+  G = g;
+  var m = $('m_maand'); m.innerHTML = '';
+  var lijst = g.maanden.slice(); lijst.push(volgende(lijst[lijst.length - 1]));
+  lijst.forEach(function (k) { var o = maak('option', mNaam(k)); o.value = k; m.appendChild(o); });
+  m.value = g.vandaag.slice(0, 7);
+  var wz = $('m_wijze'); wz.innerHTML = '';
+  g.wijzen.forEach(function (x) { var o = maak('option', x); o.value = x; wz.appendChild(o); });
+  $('m_datum').value = g.vandaag;
+  bouw();
+}
+
+function bouw() {
+  var k = $('m_maand').value, tb = $('m_rijen'); tb.innerHTML = ''; RIJEN = [];
+  G.woningen.forEach(function (w) {
+    var ver = verwacht(w, k);
+    if (!ver) return;
+    var al = Number(w.bedragen[k] || 0), open = Math.round((ver - al) * 100) / 100;
+    var tr = maak('tr'), vink = maak('input'); vink.type = 'checkbox';
+    var bedrag = maak('input'); bedrag.className = 'bedrag'; bedrag.value = open > 0.5 ? String(open).replace('.', ',') : '';
+    var wijze = maak('select');
+    G.wijzen.forEach(function (x) { var o = maak('option', x); o.value = x; wijze.appendChild(o); });
+    wijze.value = G.wijzen.indexOf(w.betaalwijze) >= 0 ? w.betaalwijze : $('m_wijze').value;
+    var td0 = maak('td'); td0.appendChild(vink); tr.appendChild(td0);
+    tr.appendChild(maak('td', 'Ulohôf ' + w.nr));
+    tr.appendChild(maak('td', w.huurder || '–'));
+    tr.appendChild(maak('td', eur(ver), 'n'));
+    tr.appendChild(maak('td', al ? eur(al) : '–', 'n ' + (al ? '' : 'geen')));
+    var td5 = maak('td', null, 'n'); td5.appendChild(bedrag); tr.appendChild(td5);
+    var td6 = maak('td'); td6.appendChild(wijze); tr.appendChild(td6);
+    if (open <= 0.5) { tr.className = 'klaar'; vink.disabled = true; bedrag.disabled = true; bedrag.placeholder = '✓ betaald'; }
+    var r = { w: w, vink: vink, bedrag: bedrag, wijze: wijze, tr: tr, open: open };
+    vink.onchange = som; bedrag.oninput = function () { if (getal(bedrag.value)) vink.checked = true; som(); };
+    tb.appendChild(tr); RIJEN.push(r);
+  });
+  if (!RIJEN.length) { var tr = maak('tr'), td = maak('td', 'Geen lopende contracten in deze maand.'); td.colSpan = 7; tr.appendChild(td); tb.appendChild(tr); }
+  som();
+}
+
+function som() {
+  var n = 0, t = 0, open = 0;
+  RIJEN.forEach(function (r) {
+    r.tr.className = r.open <= 0.5 ? 'klaar' : (r.vink.checked ? 'gekozen' : '');
+    if (r.open > 0.5) open++;
+    if (r.vink.checked && getal(r.bedrag.value)) { n++; t += getal(r.bedrag.value); }
+  });
+  $('m_som').textContent = n + ' aangevinkt, totaal ' + eur(t) + ' · nog ' + (open - n) + ' woning(en) open in ' + mNaam($('m_maand').value);
+  $('m_go').disabled = !n;
+}
+
+function vinkAan(filter) { RIJEN.forEach(function (r) { if (r.open > 0.5) r.vink.checked = filter(r); }); som(); }
+
+function opslaan() {
+  var regels = RIJEN.filter(function (r) { return r.vink.checked && getal(r.bedrag.value); })
+    .map(function (r) { return { nr: r.w.nr, bedrag: getal(r.bedrag.value), wijze: r.wijze.value }; });
+  if (!regels.length) return;
+  var te = regels.filter(function (x) { var r = RIJEN.filter(function (y) { return y.w.nr === x.nr; })[0]; return x.bedrag > r.open + 0.5; });
+  if (te.length && $('m_go').dataset.bevestigd !== '1') {
+    $('m_msg').className = 'fout';
+    $('m_msg').textContent = te.length + ' bedrag(en) zijn hoger dan wat nog open stond (Ulohôf ' + te.map(function (x) { return x.nr; }).join(', ') + '). Klik nogmaals om toch op te slaan.';
+    $('m_go').dataset.bevestigd = '1'; $('m_go').textContent = 'Toch opslaan'; return;
+  }
+  $('m_go').dataset.bevestigd = ''; $('m_go').textContent = 'Aangevinkte betalingen opslaan';
+  $('m_go').disabled = true; $('m_msg').className = ''; $('m_msg').textContent = 'Opslaan…';
+  google.script.run
+    .withSuccessHandler(function (t) {
+      $('m_msg').className = 'goed'; $('m_msg').textContent = '✓ ' + t;
+      var k = $('m_maand').value; if (window.naOpslaan) window.naOpslaan('b');
+      google.script.run.withSuccessHandler(function (g) { init(g); $('m_maand').value = k; bouw(); }).betalingGegevens();
+    })
+    .withFailureHandler(function (e) { $('m_msg').className = 'fout'; $('m_msg').textContent = 'Fout: ' + e.message; $('m_go').disabled = false; })
+    .bewaarMaandAfvink($('m_maand').value, regels, $('m_datum').value, $('m_wijze').value);
+}
+
+$('m_maand').onchange = bouw;
+$('m_alles').onclick = function () { vinkAan(function () { return true; }); };
+$('m_incasso').onclick = function () { vinkAan(function (r) { return r.wijze.value === 'Incasso'; }); };
+$('m_niets').onclick = function () { vinkAan(function () { return false; }); };
+$('m_go').onclick = opslaan;
+google.script.run.withSuccessHandler(init)
+  .withFailureHandler(function (e) { $('m_msg').className = 'fout'; $('m_msg').textContent = 'Laden mislukt: ' + e.message; })
+  .betalingGegevens();
+
+})();
+</script>
+<script>
+/* Incassobestand inlezen – bouwt het scherm in een container (gebruikt in IncassoDialoog en BetalingenPagina). */
+function maakIncassoScherm(doos, naOpslaan) {
+  var A = null;
+  function maak(tag, tekst, cls) { var e = document.createElement(tag); if (tekst != null) e.textContent = tekst; if (cls) e.className = cls; return e; }
+  function eur(n) { return '€ ' + Number(n || 0).toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  doos.innerHTML = '';
+  var uitleg = maak('div', 'Kies het CSV-bestand van de incassobatch uit Rabo Business Banking (Export van … R-Huur …). Je ziet eerst een controle; er wordt pas geboekt als je op Boeken klikt.', 'inc-uitleg');
+  var kies = maak('input'); kies.type = 'file'; kies.accept = '.csv,text/csv';
+  var info = maak('div', null, 'inc-info');
+  var tabel = maak('div', null, 'inc-lijst');
+  var voet = maak('div', null, 'inc-voet');
+  var msg = maak('span', '', 'inc-msg');
+  var knop = maak('button', 'Geselecteerde regels boeken', 'p'); knop.disabled = true;
+  voet.appendChild(msg); voet.appendChild(knop);
+  [uitleg, kies, info, tabel, voet].forEach(function (e) { doos.appendChild(e); });
+
+  kies.onchange = function () {
+    var f = kies.files && kies.files[0]; if (!f) return;
+    msg.className = 'inc-msg'; msg.textContent = 'Bestand lezen…'; tabel.innerHTML = ''; info.innerHTML = ''; knop.disabled = true;
+    var r = new FileReader();
+    r.onload = function () {
+      var tekst = String(r.result || '');
+      if (tekst.indexOf('�') >= 0) { var r2 = new FileReader(); r2.onload = function () { stuur(String(r2.result || '')); }; r2.readAsText(f, 'windows-1252'); }
+      else stuur(tekst);
+    };
+    r.readAsText(f, 'utf-8');
+  };
+  function stuur(tekst) {
+    google.script.run.withSuccessHandler(toon)
+      .withFailureHandler(function (e) { msg.className = 'inc-msg fout'; msg.textContent = e.message; })
+      .analyseerIncasso(tekst);
+  }
+  function toon(a) {
+    A = a; msg.textContent = ''; info.innerHTML = '';
+    var tel = function (s) { return a.regels.filter(function (x) { return x.status === s; }).length; };
+    info.appendChild(maak('b', a.batch || 'Incassobatch'));
+    info.appendChild(maak('span', ' · uitgevoerd ' + (a.datum ? a.datum.split('-').reverse().join('-') : '?') + ' · ' + a.regels.length + ' posten · ' + eur(a.totaal) +
+      ' · nieuw ' + tel('nieuw') + (tel('al geboekt') ? ' · al geboekt ' + tel('al geboekt') : '') + (tel('onbekend') ? ' · niet gekoppeld ' + tel('onbekend') : '')));
+    tabel.innerHTML = '';
+    var t = maak('table'), kop = maak('tr');
+    ['', 'Woning', 'Naam op bankrekening', 'Huurder', 'Maand', 'Bedrag', 'Controle'].forEach(function (x, i) { var th = maak('th', x); if (i === 5) th.className = 'n'; kop.appendChild(th); });
+    t.appendChild(kop);
+    a.regels.forEach(function (r) {
+      var tr = maak('tr'), cb = maak('input'); cb.type = 'checkbox'; cb.checked = r.kies; cb.disabled = r.status === 'al geboekt' || r.status === 'overslaan';
+      var td0 = maak('td'); td0.appendChild(cb); tr.appendChild(td0);
+      var tdW = maak('td');
+      if (r.status === 'onbekend') {
+        var sel = maak('select'); sel.appendChild(maak('option', '– kies –')).value = '';
+        a.woningen.forEach(function (w) { var o = maak('option', 'Ulohôf ' + w.nr + ' – ' + w.huurder); o.value = w.nr; sel.appendChild(o); });
+        sel.onchange = function () { r.nr = Number(sel.value) || null; cb.checked = !!r.nr; som(); };
+        tdW.appendChild(sel);
+      } else tdW.textContent = r.nr ? 'Ulohôf ' + r.nr : '–';
+      tr.appendChild(tdW);
+      tr.appendChild(maak('td', r.naam));
+      tr.appendChild(maak('td', r.huurder || ''));
+      tr.appendChild(maak('td', r.maandNaam));
+      tr.appendChild(maak('td', eur(r.bedrag), 'n'));
+      var c = maak('td', r.status === 'nieuw' && !r.meldingen.length ? '✓ ' + (r.bron === 'omschrijving' ? '' : r.bron) : (r.status !== 'nieuw' ? r.status + (r.meldingen.length ? ': ' : '') : '⚠ ') + r.meldingen.join('; '));
+      c.className = r.status === 'al geboekt' || r.status === 'overslaan' ? 'grijs' : (r.meldingen.length || r.status === 'onbekend' ? 'let' : 'ok');
+      tr.appendChild(c);
+      if (cb.disabled) tr.className = 'uit';
+      r._cb = cb; cb.onchange = som;
+      t.appendChild(tr);
+    });
+    tabel.appendChild(t);
+    som();
+  }
+  function gekozen() { return A ? A.regels.filter(function (r) { return r._cb && r._cb.checked && r.nr; }) : []; }
+  function som() {
+    var g = gekozen(), s = g.reduce(function (x, r) { return x + r.bedrag; }, 0);
+    knop.disabled = !g.length; knop.textContent = g.length ? g.length + ' regels boeken (' + eur(s) + ')' : 'Geselecteerde regels boeken';
+  }
+  knop.onclick = function () {
+    var g = gekozen(); if (!g.length) return;
+    knop.disabled = true; msg.className = 'inc-msg'; msg.textContent = 'Boeken…';
+    google.script.run
+      .withSuccessHandler(function (t) { msg.className = 'inc-msg goed'; msg.textContent = '✓ ' + t; tabel.innerHTML = ''; info.innerHTML = ''; kies.value = ''; A = null; if (naOpslaan) naOpslaan(); })
+      .withFailureHandler(function (e) { msg.className = 'inc-msg fout'; msg.textContent = 'Fout: ' + e.message; knop.disabled = false; })
+      .boekIncasso(g.map(function (r) { return { nr: r.nr, bedrag: r.bedrag, maand: r.maand, iban: r.iban, kenmerk: r.kenmerk, naam: r.naam }; }), A.datum);
+  };
+}
+</script>
+<script>
+(function () {
+  function $(id) { return document.getElementById(id); }
+  function maak(tag, tekst, cls) { var e = document.createElement(tag); if (tekst != null) e.textContent = tekst; if (cls) e.className = cls; return e; }
+  function eur(n) { return '€ ' + Number(n || 0).toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function tab(w) {
+    ['A', 'B', 'C'].forEach(function (x) { $('paneel' + x).style.display = x === w ? 'block' : 'none'; $('tab' + x).className = 'tab' + (x === w ? ' actief' : ''); });
+  }
+  $('tabA').onclick = function () { tab('A'); }; $('tabB').onclick = function () { tab('B'); }; $('tabC').onclick = function () { tab('C'); };
+  maakIncassoScherm($('paneelC'), function () { window.naOpslaan('c'); });
+  function stand() {
+    google.script.run.withSuccessHandler(function (s) {
+      var el = $('stand'); el.innerHTML = '';
+      [['Deze maand betaald', s.betaald + ' van ' + s.totaal, 'groen'], ['Nog open deze maand', s.open + ' woning(en) · ' + eur(s.openBedrag), s.open ? 'oranje' : 'groen'],
+       ['Achterstand totaal', eur(s.achterstand), s.achterstand > 0.5 ? 'oranje' : 'groen']].forEach(function (t) {
+        var d = maak('div', null, 'tegel ' + t[2]); d.appendChild(maak('div', t[0], 'l')); d.appendChild(maak('div', t[1], 'w')); el.appendChild(d);
+      });
+      var r = $('recent'); r.innerHTML = '';
+      if (!s.recent.length) r.textContent = 'Nog niets ingevoerd.';
+      s.recent.forEach(function (x) {
+        var d = maak('div', null, 'r');
+        d.appendChild(maak('span', x.datum, 'd')); d.appendChild(maak('span', 'Ulohôf ' + x.woning + ' · ' + x.huurder + ' · ' + x.maand + ' · ' + x.wijze));
+        d.appendChild(maak('span', eur(x.bedrag), 'b')); r.appendChild(d);
+      });
+      if (s.gebruiker) $('wie').textContent = 'Ingelogd als ' + s.gebruiker;
+    }).betalingStand();
+  }
+  window.naOpslaan = function (wie) { stand(); if (wie !== 'b' && window.herlaadB) window.herlaadB(); if (wie !== 'a' && window.herlaadA) window.herlaadA(); };
+  stand();
+  google.script.run.withSuccessHandler(function (b) { if (b) $('logoImg').src = 'data:image/png;base64,' + b; }).dashboardLogo();
+})();
+</script>
+</body>
+</html>

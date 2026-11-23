@@ -28,7 +28,8 @@ function onOpen() {
   const menu = ui.createMenu("🏠 Buurtwonen Joure");
   if (typeof menuOnderdelen_ === "function") menuOnderdelen_(menu);
   menu.addSeparator()
-    .addItem("⬆️ Update installeren…", "openUpdateDialoog")
+    .addItem("⬇️ Bijwerken vanuit GitHub…", "openGitHubUpdate")
+    .addItem("⬆️ Update installeren (.dat-bestand)…", "openUpdateDialoog")
     .addItem("↩️ Vorige versie terugzetten…", "openTerugzetDialoog")
     .addItem("ℹ️ Versie-informatie", "toonVersie")
     .addToUi();

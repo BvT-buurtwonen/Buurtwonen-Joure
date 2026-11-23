@@ -3,9 +3,17 @@
  * Bij elke nieuwe versie: VERSIE ophogen, regel bovenaan VERSIEGESCHIEDENIS,
  * en zo nodig een migratie (eenmalige aanpassing van tabbladen) toevoegen.
  */
-const VERSIE = "1.9.2";
+const VERSIE = "1.10.0";
 
 const VERSIEGESCHIEDENIS = [
+  {
+    versie: "1.10.0", datum: "2026-11-23",
+    wijzigingen: [
+      "Nieuw menu-item '⬇️ Bijwerken vanuit GitHub…': nieuwe versies installeren vanuit de sheet zelf, op elke computer, zonder beheermap of .dat-bestand",
+      "Toont de nieuwste versie in GitHub met de wijzigingen; installeren maakt eerst een back-up in Drive en werkt het dashboard bij",
+      "De GitHub-leessleutel wordt per gebruiker bewaard (niet zichtbaar voor andere bewerkers van de sheet)"
+    ]
+  },
   {
     versie: "1.9.2", datum: "2026-11-23",
     wijzigingen: [

@@ -22,7 +22,11 @@ woningen, huurders en contracten, meldingen naar DGV en MVGM, huurbetalingen, so
 2. Verhoog `VERSIE` in `apps-script/Versie.gs` en zet bovenaan `VERSIEGESCHIEDENIS` een regel met dezelfde versie, de datum en de wijzigingen.
 3. Wijzigt er iets in de sheet (nieuw tabblad, kolom, gegevens)? Voeg een migratie toe in `MIGRATIES` (Versie.gs). Een migratie moet veilig opnieuw kunnen draaien.
 4. Maak de update: `python3 tools/maak_update.py apps-script uit` → `uit/BuurtwonenJoure-update-X.Y.Z.dat`.
-5. Commit en push naar `main`. Installeren op de pc: snelkoppeling **Buurtwonen Joure bijwerken** → `j`.
+5. Commit en push naar `main`. **Installeren kan op elke computer vanuit de sheet:** menu 🏠 Buurtwonen Joure →
+   **⬇️ Bijwerken vanuit GitHub…** (eenmalig per gebruiker een GitHub-leessleutel plakken; die wordt in de
+   gebruikerseigenschappen bewaard). Het venster toont versie en wijzigingen; installeren maakt een back-up in Drive,
+   vervangt de code via de Apps Script API en werkt het dashboard bij. Reserve-routes:
+   menu **Update installeren (.dat-bestand)** of de beheermap op de pc: snelkoppeling **Buurtwonen Joure bijwerken** → `j`.
    Het bijwerkprogramma haalt de nieuwste versie **rechtstreeks uit GitHub** (eenmalig een leessleutel nodig, zie hieronder).
    Het script en het dashboard worden bijgewerkt; migraties draaien bij het herladen van de sheet.
    De beheerscripts zelf worden daarbij ook bijgewerkt vanuit `beheer/scripts`.

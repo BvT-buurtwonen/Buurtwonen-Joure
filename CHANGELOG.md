@@ -2,6 +2,12 @@
 
 Gegenereerd uit `apps-script/Versie.gs` (VERSIEGESCHIEDENIS).
 
+## 1.10.0 – 2026-11-23
+
+- Nieuw menu-item '⬇️ Bijwerken vanuit GitHub…': nieuwe versies installeren vanuit de sheet zelf, op elke computer, zonder beheermap of .dat-bestand
+- Toont de nieuwste versie in GitHub met de wijzigingen; installeren maakt eerst een back-up in Drive en werkt het dashboard bij
+- De GitHub-leessleutel wordt per gebruiker bewaard (niet zichtbaar voor andere bewerkers van de sheet)
+
 ## 1.9.2 – 2026-11-23
 
 - Dashboard opent veel sneller: de laatst bekende gegevens komen direct uit een cache en worden daarna op de achtergrond ververst

@@ -62,6 +62,38 @@ function dashboardSociaalRegel(f) {
   return dashboardGegevens();
 }
 
+/**
+ * Sociaal punt uit een melding (sinds 1.13.0): één mail van een bewoner kan een technisch én een sociaal deel hebben.
+ * s = {soort, onderwerp, omschrijving, opvolgenOp, mailOnderwerp, mailTekst, mailModus}
+ * Legt een regel vast in "Sociaal" (gekoppeld aan de woning en de melding) en mailt de bewoner zo nodig rechtstreeks.
+ */
+function sociaalUitMelding_(m, s) {
+  if (!m["Woning"]) throw new Error("Koppel de melding eerst aan een woning; het sociaal dossier is per woning.");
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss.getSheetByName(SOC.TAB)) sociaalMigratie_();
+  let gemaild = "";
+  const tekst = String(s.mailTekst || "").trim();
+  if (tekst) {
+    const aan = bewonerAdres_(m);
+    const versturen = s.mailModus === "versturen";
+    mailBewoner_(aan, String(s.mailOnderwerp || "").trim() || ("Uw bericht – Ulohôf " + m["Woning"]), tekst, versturen);
+    gemaild = (versturen ? "Gemaild aan " : "Concept-mail klaargezet voor ") + aan + ":\n" + tekst;
+  }
+  const id = volgendSociaalId_();
+  const open = !!s.opvolgenOp || s.soort === "Signaal";
+  voegRijToe_(SOC.TAB, {
+    "ID": id, "Datum": new Date(), "Woning": Number(m["Woning"]) || m["Woning"],
+    "Soort": s.soort || (tekst ? "Contact gehad" : "Signaal"), "Onderwerp": s.onderwerp || "",
+    "Omschrijving": String(s.omschrijving).trim() + "\n(uit melding " + m["Melding ID"] + ")" + (gemaild ? "\n— " + gemaild : ""),
+    "Contactpersoon ID": "", "Contactpersoon": "",
+    "Opvolgen op": s.opvolgenOp ? new Date(s.opvolgenOp + "T12:00:00") : "", "Status": open ? "Open" : "Afgesloten",
+    "Afgesloten op": "", "Door": Session.getActiveUser().getEmail() || ""
+  });
+  voegNotitieToe_(m._rij, m, "sociaal deel vastgelegd als " + id + (tekst ? (s.mailModus === "versturen" ? ", bewoner gemaild" : ", concept-mail aan bewoner") : ""));
+  logRegel_("Sociaal", m["Woning"], "", m["Melding ID"], id + " uit melding" + (s.onderwerp ? " – " + s.onderwerp : ""));
+  return "sociaal punt " + id + " vastgelegd" + (tekst ? (s.mailModus === "versturen" ? " en bewoner gemaild" : " en concept-mail klaargezet") : "");
+}
+
 function dashboardSociaalAfsluiten(id, toelichting) {
   vereisBeheerder_();
   sluitSociaal_(id, toelichting || "");

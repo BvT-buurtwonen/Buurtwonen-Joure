@@ -34,6 +34,53 @@ function partijen_() {
   return uit;
 }
 
+/**
+ * Nieuwe partij vanuit het dashboard (sinds 1.13.0), bijv. een strooibedrijf of de gemeente.
+ * p = {organisatie, contact, email, telefoon, termijn, opmerking}. Geeft de (nieuwe of bestaande) code terug.
+ * Bestaat er al een partij met hetzelfde e-mailadres, dan wordt die gebruikt.
+ */
+function voegPartijToe_(p) {
+  const organisatie = String(p.organisatie || "").trim();
+  const email = String(p.email || "").trim().toLowerCase();
+  if (!organisatie) throw new Error("Vul de naam van de nieuwe partij in.");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Vul een geldig e-mailadres in voor " + organisatie + ".");
+  const bestaand = Object.values(partijen_());
+  const zelfde = bestaand.find(x => String(x.email).toLowerCase() === email);
+  if (zelfde) return zelfde.code;
+  // Korte code uit de naam, bijv. "Strooidienst Friesland" → "STROOIDIENS"; uniek gemaakt met een volgnummer
+  const basis = (organisatie.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9 ]+/g, " ").trim().split(/\s+/)[0] || "PARTIJ")
+    .toUpperCase().slice(0, 12);
+  let code = basis, n = 2;
+  while (bestaand.some(x => x.code.toUpperCase() === code)) code = basis + n++;
+  voegRijToe_(PARTIJEN_TAB, {
+    "Partij": code, "Organisatie": organisatie, "Contactpersoon": String(p.contact || "").trim(), "E-mail": email,
+    "Telefoon": String(p.telefoon || "").trim(), "Reactietermijn (werkdagen)": Number(p.termijn) || 5,
+    "Opmerking": String(p.opmerking || "").trim() || ("Toegevoegd via het dashboard op " + datumTekst_(new Date(), "dd-MM-yyyy"))
+  });
+  werkPartijKeuzelijstBij_();
+  logRegel_("Partij", "", "", "", "Nieuwe partij " + code + ": " + organisatie + " (" + email + ")");
+  return code;
+}
+
+/** Keuzelijst "Partij" (tabblad Lijsten) en de controle op kolom Partij in Meldingen gelijk houden met het tabblad Partijen. */
+function werkPartijKeuzelijstBij_() {
+  try {
+    const codes = Object.keys(partijen_());
+    const lb = blad_(CONFIG.TABBLADEN.LIJSTEN);
+    const lkop = lb.getRange(1, 1, 1, lb.getLastColumn()).getValues()[0].map(String);
+    const k = lkop.indexOf("Partij");
+    if (k < 0) return;
+    lb.getRange(2, k + 1, Math.max(lb.getMaxRows() - 1, 1), 1).clearContent();
+    const bereik = lb.getRange(2, k + 1, codes.length, 1).setValues(codes.map(c => [c]));
+    const mb = blad_(CONFIG.TABBLADEN.MELDINGEN);
+    const kol = koppen_(mb).indexOf("Partij") + 1;
+    if (kol > 0) mb.getRange(CONFIG.KOPRIJ + 1, kol, mb.getMaxRows() - CONFIG.KOPRIJ, 1)
+      .setDataValidation(SpreadsheetApp.newDataValidation().requireValueInRange(bereik, true).setAllowInvalid(true).build());
+  } catch (e) {
+    logRegel_("Fout", "", "", "", "Keuzelijst Partij bijwerken: " + e.message);
+  }
+}
+
 function partijVan_(code) {
   const p = partijen_()[code];
   if (!p) throw new Error("Partij '" + code + "' staat niet in het tabblad Partijen.");
@@ -431,20 +478,36 @@ function mvgmContactblad_() {
 
 // ---------------------------------------------------------------- Bewoner informeren (sinds 1.9.0)
 
-/** Stuurt de bewoner een bevestiging (tekst uit het dashboard, aanpasbaar) vanuit joure@. */
-function stuurBewonerBericht_(m, tekst, versturen) {
-  const M = CONFIG.MELDINGEN;
-  vereisVerzendenAlsJoure_();
+/**
+ * E-mailadres van de bewoner bij een melding: uit tabblad Huurders, anders het adres waarmee de melding
+ * uit Gmail binnenkwam ("uit Gmail (x@y)" in de notities).
+ */
+function bewonerAdres_(m) {
   const profiel = huurdersIndex_().opWoning[String(m["Woning"])] || {};
   const aan = String(profiel.email || "").trim();
-  if (!aan) throw new Error("Van de bewoner van Ulohôf " + m["Woning"] + " is geen e-mailadres bekend (tabblad Huurders).");
-  const onderwerp = "Uw melding " + m["Melding ID"] + " – Ulohôf " + m["Woning"] + (m["Titel"] ? " – " + m["Titel"] : "");
+  if (aan) return aan;
+  const uitGmail = String(m["Afhandeling & notities"] || "").match(/uit Gmail \(([^)\s]+@[^)\s]+)\)/i);
+  if (uitGmail && !/buurtwonen\.nl$/i.test(uitGmail[1])) return uitGmail[1];
+  throw new Error("Van de bewoner van Ulohôf " + m["Woning"] + " is geen e-mailadres bekend (tabblad Huurders).");
+}
+
+/** Mail aan een bewoner vanuit joure@ (direct of als concept). */
+function mailBewoner_(aan, onderwerp, tekst, versturen) {
+  const M = CONFIG.MELDINGEN;
+  vereisVerzendenAlsJoure_();
   const html = '<div style="font-family:Arial,sans-serif;font-size:14px;color:#222;line-height:1.5">' +
     esc_(String(tekst)).replace(/\n/g, "<br>") + "</div>";
   const opties = { htmlBody: html, name: "Buurtwonen Joure", replyTo: antwoordAdressen_() };
   if (verzendwijzeJoure_() === "alias") opties.from = M.MAILBOX;
   if (versturen) GmailApp.sendEmail(aan, onderwerp, String(tekst), opties);
   else GmailApp.createDraft(aan, onderwerp, String(tekst), opties);
+}
+
+/** Stuurt de bewoner een bevestiging (tekst uit het dashboard, aanpasbaar) vanuit joure@. */
+function stuurBewonerBericht_(m, tekst, versturen) {
+  const aan = bewonerAdres_(m);
+  const onderwerp = "Uw melding " + m["Melding ID"] + " – Ulohôf " + m["Woning"] + (m["Titel"] ? " – " + m["Titel"] : "");
+  mailBewoner_(aan, onderwerp, tekst, versturen);
   const wat = (versturen ? "bewoner geïnformeerd (" : "concept voor bewoner klaargezet (") + aan + ")";
   voegNotitieToe_(m._rij, m, wat);
   logRegel_("Bewoner", m["Woning"], "", m["Melding ID"], wat);

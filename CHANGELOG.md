@@ -2,6 +2,14 @@
 
 Gegenereerd uit `apps-script/Versie.gs` (VERSIEGESCHIEDENIS).
 
+## 1.13.0 – 2026-11-23
+
+- Niet elke mail is een klacht: bij een nieuwe melding kies je bovenaan 'Klacht / melding', 'Alleen sociaal', 'Geen actie' (label eraf, mail blijft) of 'Mail verwijderen' (naar de prullenbak)
+- Nieuwe partij direct vanuit een melding (bijv. strooidienst of gemeente): naam en e-mail worden opgeslagen in het tabblad Partijen en de melding gaat er meteen heen
+- Sociaal punt uit een melding: het sociale deel van een mail vastleggen in het sociaal dossier, met een eigen antwoord aan de bewoner (direct of als concept)
+- Mail aan de bewoner gaat ook als het adres niet in Huurders staat maar de melding uit Gmail kwam
+- Meldingsnummers worden niet opnieuw uitgegeven nadat een melding is verwijderd
+
 ## 1.12.0 – 2026-11-23
 
 - Gmail: nog maar één label, 'projecten-001-joure'. Het label blijft op de mail staan; mails die al als melding geregistreerd zijn worden herkend en niet dubbel verwerkt

@@ -205,7 +205,7 @@ function docBlok(nr) {
   const docs = (D.documenten || []).filter(d => String(d.Woning) === String(nr));
   const map = (D.woningmappen || {})[nr];
   if (!docs.length && !map) return '';
-  const volg = ['Huurcontract', 'Opzegging', 'Oplevering/inspectie', 'Machtiging', 'Correspondentie'];
+  const volg = ['Huurcontract', 'Bijlage contract', 'Opzegging', 'Oplevering/inspectie', 'Machtiging', 'Correspondentie'];
   docs.sort((a, b) => ((volg.indexOf(a.Soort) + 1) || 99) - ((volg.indexOf(b.Soort) + 1) || 99));
   let h = '<h3>Documenten (' + docs.length + ')';
   if (map) h += ' <a class="knop grijs klein" style="float:right" target="_blank" href="https://drive.google.com/drive/folders/' + esc(map) + '">Map Ulohôf ' + esc(nr) + '</a>';

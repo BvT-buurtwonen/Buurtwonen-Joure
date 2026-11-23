@@ -461,8 +461,14 @@ function bouwnrUitNaam_(naam) {
   return m ? Number(m[1]) : null;
 }
 
+/** Bijlagen bij de huurovereenkomst (plattegrond, WWS-telling, algemene bepalingen, toelichting …): niet uitlezen als contract. */
+function isBijlageContract_(s) {
+  return /bijlage|plattegrond|\bwws\b|woningwaardering|puntentelling|algemene\s*bepalingen|toelichting|energielabel|huisregel|reglement|servicekosten\s*overzicht/.test(String(s).toLowerCase());
+}
+
 function soortVan_(naam) {
   const s = String(naam).toLowerCase();
+  if (isBijlageContract_(s)) return "Bijlage contract";
   if (/huur\s*(overeenkomst|contract)|\bhuurcontract|\bcontract\b|\bhok\b/.test(s) && !/opzeg|beëindig|beeindig/.test(s)) return "Huurcontract";
   if (/opzeg|beëindig|beeindig/.test(s)) return "Opzegging";
   if (/oplever|inspectie|inspectierapport|eindinspectie|voorinspectie/.test(s)) return "Oplevering/inspectie";
@@ -512,7 +518,7 @@ function documentenMigratie_() {
   b.getRange(R + 1, 10, n, 1).setNumberFormat("dd-mm-yyyy");
   b.getRange(R + 1, 11, n, 3).setNumberFormat("€ #,##0.00");
   b.getRange(R + 1, 5, n, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(
-    ["Huurcontract", "Opzegging", "Oplevering/inspectie", "Machtiging", "Identiteit", "Inkomen", "Bepalingen/huisregels", "Borg", "Overig"], true)
+    ["Huurcontract", "Bijlage contract", "Opzegging", "Oplevering/inspectie", "Machtiging", "Identiteit", "Inkomen", "Bepalingen/huisregels", "Borg", "Overig"], true)
     .setAllowInvalid(true).build());
   b.getRange(R + 1, 14, n, 1).setWrap(true);
   const afw = b.getRange(R + 1, 14, n, 1);
@@ -544,4 +550,24 @@ function ruimNaNMappenOp_() {
   const p = PropertiesService.getDocumentProperties();
   try { const ids = JSON.parse(p.getProperty(DOC.PROP_WONINGMAPPEN) || "{}"); delete ids.NaN; p.setProperty(DOC.PROP_WONINGMAPPEN, JSON.stringify(ids)); } catch (e) {}
   if (weg || blijft) logRegel_("Documenten", "", "", "", "Mappen 'Ulohôf NaN': " + weg + " leeg en verwijderd" + (blijft ? ", " + blijft + " met inhoud laten staan" : ""));
+}
+
+/** Migratie 1.9.1: bijlagen die als "Huurcontract" geregistreerd stonden, worden "Bijlage contract" (voorstellen gewist). */
+function herclassificeerBijlagen_() {
+  const b = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(DOC.TAB);
+  if (!b) return;
+  const R = CONFIG.KOPRIJ, n = b.getMaxRows() - R;
+  b.getRange(R + 1, 5, n, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(
+    ["Huurcontract", "Bijlage contract", "Opzegging", "Oplevering/inspectie", "Machtiging", "Identiteit", "Inkomen", "Bepalingen/huisregels", "Borg", "Correspondentie", "Overig"], true)
+    .setAllowInvalid(true).build());
+  let aantal = 0;
+  leesTabel_(DOC.TAB).forEach(d => {
+    if (d["Soort"] === "Huurcontract" && isBijlageContract_(d["Bestand"])) {
+      zetCel_(DOC.TAB, d._rij, "Soort", "Bijlage contract");
+      ["Uitgelezen op", "Huurder (voorstel)", "Ingangsdatum (voorstel)", "Kale huur (voorstel)", "Servicekosten (voorstel)", "Borg (voorstel)", "Afwijking t.o.v. Contracten"]
+        .forEach(k => zetCel_(DOC.TAB, d._rij, k, ""));
+      aantal++;
+    }
+  });
+  if (aantal) logRegel_("Documenten", "", "", "", aantal + " bijlagen bij het huurcontract herkend (soort 'Bijlage contract'; worden niet uitgelezen)");
 }

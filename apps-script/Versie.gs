@@ -3,9 +3,16 @@
  * Bij elke nieuwe versie: VERSIE ophogen, regel bovenaan VERSIEGESCHIEDENIS,
  * en zo nodig een migratie (eenmalige aanpassing van tabbladen) toevoegen.
  */
-const VERSIE = "1.9.0";
+const VERSIE = "1.9.1";
 
 const VERSIEGESCHIEDENIS = [
+  {
+    versie: "1.9.1", datum: "2026-11-23",
+    wijzigingen: [
+      "Documenten: bijlagen bij de huurovereenkomst (plattegrond, WWS-telling, algemene bepalingen, toelichting e.d.) krijgen het soort 'Bijlage contract' en worden niet meer door Gemini als contract uitgelezen",
+      "Bestaande registraties worden bij het herladen van de sheet in één keer rechtgezet"
+    ]
+  },
   {
     versie: "1.9.0", datum: "2026-11-23",
     wijzigingen: [
@@ -331,5 +338,9 @@ const MIGRATIES = {
 
   "1.7.0": function () {
     sociaalMigratie_();
+  },
+
+  "1.9.1": function () {
+    herclassificeerBijlagen_();
   }
 };

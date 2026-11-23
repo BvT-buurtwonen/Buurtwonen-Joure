@@ -2,6 +2,11 @@
 
 Gegenereerd uit `apps-script/Versie.gs` (VERSIEGESCHIEDENIS).
 
+## 1.9.1 – 2026-11-23
+
+- Documenten: bijlagen bij de huurovereenkomst (plattegrond, WWS-telling, algemene bepalingen, toelichting e.d.) krijgen het soort 'Bijlage contract' en worden niet meer door Gemini als contract uitgelezen
+- Bestaande registraties worden bij het herladen van de sheet in één keer rechtgezet
+
 ## 1.9.0 – 2026-11-23
 
 - Melding bijwerken in het dashboard: 'bewoner informeren' – bij het doorzetten gaat er meteen een bevestiging naar de bewoner (vanuit joure@) met meldingsnummer en partij, bij spoed met het telefoonnummer van de partij

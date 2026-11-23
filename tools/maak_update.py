@@ -31,6 +31,7 @@ pakket = {
 }
 if not minimaal: del pakket["minimaleVersie"]
 pad = os.path.join(uit, f"BuurtwonenJoure-update-{info['versie']}.dat")
+os.makedirs(uit, exist_ok=True)
 with open(pad, "w", encoding="utf-8", newline="\n") as f:
     tekst = json.dumps(pakket, ensure_ascii=False, separators=(",", ":"))
     assert tekst.endswith('"bestanden":' + bestanden_json + "}")  # bestanden als laatste sleutel: controlegetal is ook in PowerShell na te rekenen

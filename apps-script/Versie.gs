@@ -3,9 +3,16 @@
  * Bij elke nieuwe versie: VERSIE ophogen, regel bovenaan VERSIEGESCHIEDENIS,
  * en zo nodig een migratie (eenmalige aanpassing van tabbladen) toevoegen.
  */
-const VERSIE = "1.11.0";
+const VERSIE = "1.11.1";
 
 const VERSIEGESCHIEDENIS = [
+  {
+    versie: "1.11.1", datum: "2026-11-23",
+    wijzigingen: [
+      "Gmail ophalen: label 'projecten-001-joure-klachten' wordt nu ook gevonden bij afwijkende spaties, streepjes of '/' in de naam, en via mails die het label al hebben",
+      "Lukt het toch niet, dan noemt de foutmelding de labels die erop lijken, zodat je ziet welk label je moet hernoemen"
+    ]
+  },
   {
     versie: "1.11.0", datum: "2026-11-23",
     wijzigingen: [

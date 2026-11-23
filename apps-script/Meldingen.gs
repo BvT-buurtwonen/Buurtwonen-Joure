@@ -39,7 +39,9 @@ function haalMeldingenUitGmail_() {
   try {
     const labelTrigger = gmailLabel_(M.LABEL_TRIGGER);
     const labelVerwerkt = gmailLabel_(M.LABEL_VERWERKT);
-    const threads = GmailApp.search('label:"' + M.LABEL_TRIGGER + '" -label:"' + M.LABEL_VERWERKT + '"', 0, 20);
+    // Zoeken op de echte namen van de gevonden labels (kan een sublabel zijn)
+    const threads = GmailApp.search("label:" + labelZoekvorm_(labelTrigger.getName()) +
+      " -label:" + labelZoekvorm_(labelVerwerkt.getName()), 0, 20);
     if (!threads.length) return resultaat;
 
     const index = huurdersIndex_();
@@ -264,27 +266,51 @@ function verwerkHandmatigeMelding(f) {
 }
 
 /**
+ * Gmail-zoekvorm van een labelnaam: kleine letters, en spaties, "/" en "_" als "-".
+ * Zo noemt Gmail labels in zoekopdrachten, en zo bepaalt Gmail ook of een nieuwe naam "conflicteert".
+ */
+function labelZoekvorm_(naam) {
+  return String(naam || "").normalize("NFKC").toLowerCase()
+    .replace(/[\u2010-\u2015\u2212]/g, "-")   // andere streepjes (–, —) als gewoon streepje
+    .replace(/[\s\/_]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
+}
+
+/**
  * Zoekt een Gmail-label; maakt het alleen aan als het echt niet bestaat.
- * Vindt ook labels met andere hoofdletters of als sublabel (bijv. "Projecten/projecten-001-joure-klachten"),
- * want createLabel faalt dan met "Label name exists or conflicts".
+ * Vindt ook labels met andere hoofdletters, spaties of streepjes, als sublabel
+ * (bijv. "Projecten/001-joure-klachten") en via mails die het label al hebben:
+ * createLabel faalt in al die gevallen met "Label name exists or conflicts".
  */
 function gmailLabel_(naam) {
   const exact = GmailApp.getUserLabelByName(naam);
   if (exact) return exact;
+  const doel = labelZoekvorm_(naam);
   const zoek = () => {
-    const klein = String(naam).toLowerCase();
     const alle = GmailApp.getUserLabels();
-    return alle.find(l => l.getName().toLowerCase() === klein) ||
-      alle.find(l => l.getName().toLowerCase().split("/").pop() === klein) || null;
+    return alle.find(l => labelZoekvorm_(l.getName()) === doel) ||
+      alle.find(l => labelZoekvorm_(l.getName().split("/").pop()) === doel) || null;
   };
-  const gevonden = zoek();
+  const viaMails = () => {
+    try {
+      for (const t of GmailApp.search("label:" + doel, 0, 5)) {
+        const l = t.getLabels().find(x => labelZoekvorm_(x.getName()) === doel);
+        if (l) return l;
+      }
+    } catch (e) { /* zoeken mislukt: dan aanmaken proberen */ }
+    return null;
+  };
+  const gevonden = zoek() || viaMails();
   if (gevonden) return gevonden;
   try {
     return GmailApp.createLabel(naam);
   } catch (e) {
-    const alsnog = zoek();
+    const alsnog = zoek() || viaMails();
     if (alsnog) return alsnog;
+    const kern = doel.split("-").filter(w => w.length >= 5 && !/^\d+$/.test(w));
+    const lijkt = GmailApp.getUserLabels().map(l => l.getName())
+      .filter(n => kern.some(w => labelZoekvorm_(n).indexOf(w) > -1)).slice(0, 8);
     throw new Error("Gmail-label '" + naam + "' kon niet worden gevonden of aangemaakt (" + e.message + "). " +
-      "Controleer in Gmail of er een label met (bijna) dezelfde naam bestaat en hernoem dat naar precies '" + naam + "'.");
+      (lijkt.length ? "Labels die erop lijken: " + lijkt.map(n => "'" + n + "'").join(", ") + ". " : "") +
+      "Hernoem het juiste label in Gmail naar precies '" + naam + "' (en verwijder eventuele dubbele).");
   }
 }

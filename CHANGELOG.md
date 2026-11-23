@@ -2,6 +2,11 @@
 
 Gegenereerd uit `apps-script/Versie.gs` (VERSIEGESCHIEDENIS).
 
+## 1.11.1 – 2026-11-23
+
+- Gmail ophalen: label 'projecten-001-joure-klachten' wordt nu ook gevonden bij afwijkende spaties, streepjes of '/' in de naam, en via mails die het label al hebben
+- Lukt het toch niet, dan noemt de foutmelding de labels die erop lijken, zodat je ziet welk label je moet hernoemen
+
 ## 1.11.0 – 2026-11-23
 
 - '⬇️ Bijwerken vanuit GitHub…' installeert nu via GitHub zelf (workflow 'Installeren in Google'): Google staat niet toe dat het script zichzelf vervangt

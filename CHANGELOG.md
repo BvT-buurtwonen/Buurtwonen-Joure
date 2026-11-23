@@ -2,10 +2,11 @@
 
 Gegenereerd uit `apps-script/Versie.gs` (VERSIEGESCHIEDENIS).
 
-## 1.11.1 – 2026-11-23
+## 1.12.0 – 2026-11-23
 
-- Gmail ophalen: label 'projecten-001-joure-klachten' wordt nu ook gevonden bij afwijkende spaties, streepjes of '/' in de naam, en via mails die het label al hebben
-- Lukt het toch niet, dan noemt de foutmelding de labels die erop lijken, zodat je ziet welk label je moet hernoemen
+- Gmail: nog maar één label, 'projecten-001-joure'. Het label blijft op de mail staan; mails die al als melding geregistreerd zijn worden herkend en niet dubbel verwerkt
+- De oude labels 'projecten-001-joure-klachten' en '…-verwerkt' worden bij de update omgezet naar het nieuwe label en daarna verwijderd
+- Het label wordt ook gevonden bij afwijkende hoofdletters, spaties, streepjes of '/' in de naam; lukt het niet, dan noemt de foutmelding de labels die erop lijken
 
 ## 1.11.0 – 2026-11-23
 

@@ -1,7 +1,8 @@
 /**
  * =======================================================================
  * MELDINGEN & KLACHTEN
- * - Gmail: label "projecten-001-joure-klachten" → regel in Meldingen met status Nieuw
+ * - Gmail: label "projecten-001-joure" → regel in Meldingen met status Nieuw (het label blijft op de mail staan;
+ *   een mail die al als melding geregistreerd is, wordt herkend aan de Gmail-draad en niet nog eens verwerkt)
  *   (nog geen partij). Doorzetten naar DGV of MVGM gebeurt per melding (Partijen.gs).
  *   Eerst de regel, dan het label: mislukt iets, dan blijft de mail staan.
  * - Handmatig: dialoog "Nieuwe melding…".
@@ -17,7 +18,7 @@ function menuGmailOphalen() {
   vernieuwOverzichtVeilig_();
   const ui = SpreadsheetApp.getUi();
   ui.alert("Gmail verwerkt",
-    (r.verwerkt ? r.verwerkt + " nieuwe melding(en): " + r.ids.join(", ") + ". Ze staan bij 'Te verdelen'; kies per melding DGV of MVGM." : "Geen nieuwe meldingen met het label '" + CONFIG.MELDINGEN.LABEL_TRIGGER + "'.") +
+    (r.verwerkt ? r.verwerkt + " nieuwe melding(en): " + r.ids.join(", ") + ". Ze staan bij 'Te verdelen'; kies per melding DGV of MVGM." : "Geen nieuwe meldingen met het label '" + CONFIG.MELDINGEN.LABEL + "'.") +
     "\n" + (reacties ? reacties + " reactie(s) van DGV/MVGM gekoppeld aan meldingen." : "Geen nieuwe reacties van DGV/MVGM.") +
     (r.fouten.length ? "\n\nNiet gelukt:\n" + r.fouten.join("\n") : ""),
     ui.ButtonSet.OK);
@@ -37,24 +38,26 @@ function haalMeldingenUitGmail_() {
   if (!lock.tryLock(30000)) return { verwerkt: 0, ids: [], fouten: ["Een andere verwerking is nog bezig."] };
   const resultaat = { verwerkt: 0, ids: [], fouten: [] };
   try {
-    const labelTrigger = gmailLabel_(M.LABEL_TRIGGER);
-    const labelVerwerkt = gmailLabel_(M.LABEL_VERWERKT);
-    // Zoeken op de echte namen van de gevonden labels (kan een sublabel zijn)
-    const threads = GmailApp.search("label:" + labelZoekvorm_(labelTrigger.getName()) +
-      " -label:" + labelZoekvorm_(labelVerwerkt.getName()), 0, 20);
+    const label = gmailLabel_(M.LABEL);
+    const bekend = {};
+    leesTabel_(CONFIG.TABBLADEN.MELDINGEN).forEach(m => { if (m["Gmail-draad"]) bekend[m["Gmail-draad"]] = m["Melding ID"]; });
+
+    // Eén label: ook al verwerkte mails houden het. Daarom per 100 doorbladeren (nieuwste eerst) en alleen
+    // draden nemen die nog niet in Meldingen staan; maximaal 20 nieuwe per keer, maximaal 1000 draden bekijken.
+    const zoekLabel = "label:" + labelZoekvorm_(label.getName());
+    const threads = [];
+    for (let start = 0; start < 1000 && threads.length < 20; start += 100) {
+      const pagina = GmailApp.search(zoekLabel, start, 100);
+      pagina.forEach(t => { if (!bekend[t.getId()] && threads.length < 20) threads.push(t); });
+      if (pagina.length < 100) break;
+    }
     if (!threads.length) return resultaat;
 
     const index = huurdersIndex_();
-    const bekend = {};
-    leesTabel_(CONFIG.TABBLADEN.MELDINGEN).forEach(m => { if (m["Gmail-draad"]) bekend[m["Gmail-draad"]] = m["Melding ID"]; });
 
     threads.forEach(thread => {
       const draadId = thread.getId();
       try {
-        if (bekend[draadId]) { // al geregistreerd (bijv. label opnieuw gezet): alleen labels rechtzetten
-          rondThreadAf_(thread, labelTrigger, labelVerwerkt);
-          return;
-        }
         const berichten = thread.getMessages();
         const eerste = berichten[0], laatste = berichten[berichten.length - 1];
         const onderwerp = eerste.getSubject() || "(geen onderwerp)";
@@ -86,7 +89,7 @@ function haalMeldingenUitGmail_() {
         });
         sorteerMeldingen_();
         logRegel_("Melding", woning, profiel.huurderId, meldingId, "Uit Gmail: " + onderwerp + " (van " + afzender.email + ")");
-        rondThreadAf_(thread, labelTrigger, labelVerwerkt);
+        thread.moveToArchive();
         bekend[draadId] = meldingId;
         resultaat.verwerkt++; resultaat.ids.push(meldingId);
       } catch (e) {
@@ -100,10 +103,29 @@ function haalMeldingenUitGmail_() {
   }
 }
 
-function rondThreadAf_(thread, labelTrigger, labelVerwerkt) {
-  if (labelVerwerkt) thread.addLabel(labelVerwerkt);
-  if (labelTrigger) thread.removeLabel(labelTrigger);
-  thread.moveToArchive();
+/**
+ * Eenmalig (migratie 1.12.0): mails met de oude labels "projecten-001-joure-klachten" en "…-verwerkt"
+ * krijgen het ene label "projecten-001-joure"; de oude labels gaan eraf en worden verwijderd als ze leeg zijn.
+ */
+function zetOudeLabelsOm_() {
+  const M = CONFIG.MELDINGEN;
+  const nieuw = gmailLabel_(M.LABEL);
+  const oud = (M.OUDE_LABELS || []).map(labelZoekvorm_);
+  const oudeLabels = GmailApp.getUserLabels().filter(l => oud.indexOf(labelZoekvorm_(l.getName())) > -1 &&
+    labelZoekvorm_(l.getName()) !== labelZoekvorm_(nieuw.getName()));
+  let omgezet = 0;
+  oudeLabels.forEach(l => {
+    let threads;
+    while ((threads = l.getThreads(0, 100)).length) {
+      nieuw.addToThreads(threads);
+      l.removeFromThreads(threads);
+      omgezet += threads.length;
+    }
+    // Leeg en geen sublabels eronder: weg ermee, zodat er één label overblijft
+    const naam = l.getName();
+    if (!GmailApp.getUserLabels().some(x => x.getName().indexOf(naam + "/") === 0)) l.deleteLabel();
+  });
+  return omgezet;
 }
 
 // ---------------------------------------------------------------- Tekst & afzender
@@ -278,7 +300,7 @@ function labelZoekvorm_(naam) {
 /**
  * Zoekt een Gmail-label; maakt het alleen aan als het echt niet bestaat.
  * Vindt ook labels met andere hoofdletters, spaties of streepjes, als sublabel
- * (bijv. "Projecten/001-joure-klachten") en via mails die het label al hebben:
+ * (bijv. "Projecten/001-joure") en via mails die het label al hebben:
  * createLabel faalt in al die gevallen met "Label name exists or conflicts".
  */
 function gmailLabel_(naam) {

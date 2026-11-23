@@ -14,8 +14,9 @@ const CONFIG = {
     MELDINGEN: "Meldingen", BETALINGEN: "Huurbetalingen", LOG: "Log", LIJSTEN: "Lijsten"
   },
   MELDINGEN: {
-    LABEL_TRIGGER: "projecten-001-joure-klachten",
-    LABEL_VERWERKT: "projecten-001-joure-klachten-verwerkt",
+    // Eén Gmail-label: wat al als melding geregistreerd is, herkent het script aan de Gmail-draad in Meldingen
+    LABEL: "projecten-001-joure",
+    OUDE_LABELS: ["projecten-001-joure-klachten", "projecten-001-joure-klachten-verwerkt"], // vóór 1.12.0; worden omgezet
     MAILBOX: "joure@buurtwonen.nl",
     DGV_EMAIL: "servicebsy@degrootvroomshoop.nl",
     DGV_NAAM: "Marcel Dubbink",
@@ -164,7 +165,7 @@ function wisselAutomatischOphalen() {
   } else {
     ScriptApp.newTrigger("automatischGmailOphalen").timeBased().everyMinutes(15).create();
     ui.alert("Automatisch ophalen staat AAN: elk kwartier worden meldingen met het label '" +
-      CONFIG.MELDINGEN.LABEL_TRIGGER + "' geregistreerd (bij 'Te verdelen') en worden reacties van DGV en MVGM gekoppeld.");
+      CONFIG.MELDINGEN.LABEL + "' geregistreerd (bij 'Te verdelen') en worden reacties van DGV en MVGM gekoppeld.");
   }
 }
 

@@ -3,9 +3,17 @@
  * Bij elke nieuwe versie: VERSIE ophogen, regel bovenaan VERSIEGESCHIEDENIS,
  * en zo nodig een migratie (eenmalige aanpassing van tabbladen) toevoegen.
  */
-const VERSIE = "1.11.0";
+const VERSIE = "1.12.0";
 
 const VERSIEGESCHIEDENIS = [
+  {
+    versie: "1.12.0", datum: "2026-11-23",
+    wijzigingen: [
+      "Gmail: nog maar één label, 'projecten-001-joure'. Het label blijft op de mail staan; mails die al als melding geregistreerd zijn worden herkend en niet dubbel verwerkt",
+      "De oude labels 'projecten-001-joure-klachten' en '…-verwerkt' worden bij de update omgezet naar het nieuwe label en daarna verwijderd",
+      "Het label wordt ook gevonden bij afwijkende hoofdletters, spaties, streepjes of '/' in de naam; lukt het niet, dan noemt de foutmelding de labels die erop lijken"
+    ]
+  },
   {
     versie: "1.11.0", datum: "2026-11-23",
     wijzigingen: [
@@ -370,5 +378,15 @@ const MIGRATIES = {
 
   "1.9.1": function () {
     herclassificeerBijlagen_();
+  },
+
+  "1.12.0": function () {
+    // Eén Gmail-label: oude labels omzetten. Mag nooit de update blokkeren (bijv. als Gmail even niet bereikbaar is).
+    try {
+      const n = zetOudeLabelsOm_();
+      if (n) logRegel_("Update", "", "", "", "Gmail: " + n + " gesprek(ken) omgezet naar label '" + CONFIG.MELDINGEN.LABEL + "'");
+    } catch (e) {
+      logRegel_("Fout", "", "", "", "Gmail-labels omzetten mislukt: " + e.message + " (zet ze zo nodig zelf om naar '" + CONFIG.MELDINGEN.LABEL + "')");
+    }
   }
 };

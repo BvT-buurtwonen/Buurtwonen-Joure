@@ -2,6 +2,12 @@
 
 Gegenereerd uit `apps-script/Versie.gs` (VERSIEGESCHIEDENIS).
 
+## 1.12.0 – 2026-11-23
+
+- Gmail: nog maar één label, 'projecten-001-joure'. Het label blijft op de mail staan; mails die al als melding geregistreerd zijn worden herkend en niet dubbel verwerkt
+- De oude labels 'projecten-001-joure-klachten' en '…-verwerkt' worden bij de update omgezet naar het nieuwe label en daarna verwijderd
+- Het label wordt ook gevonden bij afwijkende hoofdletters, spaties, streepjes of '/' in de naam; lukt het niet, dan noemt de foutmelding de labels die erop lijken
+
 ## 1.11.0 – 2026-11-23
 
 - '⬇️ Bijwerken vanuit GitHub…' installeert nu via GitHub zelf (workflow 'Installeren in Google'): Google staat niet toe dat het script zichzelf vervangt

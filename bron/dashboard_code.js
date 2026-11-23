@@ -363,18 +363,32 @@ function openMelding(id) {
         <dt>Partij</dt><dd>${m['Partij'] ? `${esc(m['Partij'])}${pp && pp.email ? ' · ' + mail(pp.email) : ''}${pp && pp.telefoon ? ' · ' + tel(pp.telefoon) : ''}` : '<span class="badge b-Doorgezet">nog niet doorgezet</span>'}</dd>
         ${m['Partij'] ? `<dt>Opvolging</dt><dd>doorgezet ${dat(m['Doorgezet op']) || '–'} · opvolgen ${m.opvolgenNu ? '<b style="color:var(--rood)">' + dat(m['Opvolgen op']) + ' (verstreken)</b>' : (dat(m['Opvolgen op']) || '–')} · laatste reactie ${dat(m['Laatste reactie']) || '–'}${m['Herinneringen'] ? ' · ' + m['Herinneringen'] + '× herinnerd' : ''}</dd>` : ''}
         ${m["Foto's"] ? `<dt>Foto's</dt><dd><a href="${esc(m["Foto's"])}" target="_blank">Map in Drive openen</a></dd>` : ''}</dl>
+      ${!m['Partij'] && m['Status'] === 'Nieuw' ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0 4px;padding:10px 12px;background:var(--vlak);border-radius:8px;font-size:13px">
+        <b>Wat is deze mail?</b><span class="dim">niet elke mail is een klacht</span><span style="flex:1"></span>
+        <button class="knop klein" onclick="document.getElementById('uPartij').focus()">🔧 Klacht / melding</button>
+        <button class="knop grijs klein" onclick="alleenSociaal('${esc(id)}')">💬 Alleen sociaal</button>
+        <button class="knop grijs klein" onclick="geenMelding('${esc(id)}','label')" title="De mail blijft in Gmail, het label gaat eraf">✕ Geen actie</button>
+        <button class="knop grijs klein" onclick="geenMelding('${esc(id)}','prullenbak')" title="Melding weg en mail naar de prullenbak">🗑 Mail verwijderen</button></div>` : ''}
       ${kop3('Omschrijving')}<div class="tekstblok">${esc(m['Omschrijving'])}</div>
       ${m['Afhandeling & notities'] ? kop3('Notities') + `<div class="tekstblok">${esc(m['Afhandeling & notities'])}</div>` : ''}
       ${log.length ? kop3('Tijdlijn') + `<div class="tijdlijn">${log.map(l => `<div>${esc(l['Tekst'])}<small>${dat(l['Tijdstip'])} · ${esc(l['Soort'])}</small></div>`).join('')}</div>` : ''}
       <h3 style="font-size:12px;color:var(--grijs);text-transform:uppercase;margin:18px 0 8px">Bijwerken</h3>
       <div class="velden">
-        <div class="veld"><label>Partij</label><select id="uPartij"><option value="">– nog niet –</option>${partijen.map(x => `<option ${x.code === m['Partij'] ? 'selected' : ''}>${esc(x.code)}</option>`).join('')}</select></div>
+        <div class="veld"><label>Partij</label><select id="uPartij"><option value="">– nog niet –</option>${partijen.map(x => `<option value="${esc(x.code)}" ${x.code === m['Partij'] ? 'selected' : ''}>${esc(x.code)}${x.organisatie && x.organisatie !== x.code ? ' – ' + esc(x.organisatie) : ''}</option>`).join('')}<option value="__nieuw">+ Nieuwe partij…</option></select></div>
         <div class="veld"><label>Status</label><select id="uStatus">${opties(D.lijsten.status, m['Status'])}</select></div>
         <div class="veld"><label>Prioriteit</label><select id="uPrio">${opties(['Spoed', 'Normaal', 'Laag'], m['Prioriteit'])}</select></div>
         <div class="veld twee"><label>Titel</label><input id="uTitel" value="${esc(m['Titel'] || '')}"></div>
         <div class="veld"><label>Categorie</label><select id="uCat">${opties(D.lijsten.categorie, m['Categorie'])}</select></div>
         <div class="veld twee"><label>Notitie toevoegen</label><textarea id="uNot" placeholder="Komt met datum bovenaan bij de notities"></textarea></div>
         <div class="veld"><label>Uitgevoerd door</label><input id="uUit" value="${esc(m['Uitgevoerd door'] || '')}" placeholder="monteur, bedrijf…"></div>
+      </div>
+      <div id="uNpBlok" class="velden" style="display:none;margin-top:10px;padding:10px 12px;border:1px dashed var(--lijn);border-radius:8px">
+        <div class="veld vol" style="font-size:13px"><b>Nieuwe partij</b> <span class="dim">wordt opgeslagen in het tabblad Partijen en is daarna gewoon te kiezen</span></div>
+        <div class="veld twee"><label>Organisatie *</label><input id="uNpOrg" placeholder="bijv. Strooidienst Joure"></div>
+        <div class="veld"><label>Contactpersoon</label><input id="uNpCon"></div>
+        <div class="veld twee"><label>E-mail *</label><input id="uNpMail" type="email" placeholder="naam@bedrijf.nl"></div>
+        <div class="veld"><label>Telefoon</label><input id="uNpTel"></div>
+        <div class="veld"><label>Reactietermijn (werkdagen)</label><input id="uNpTerm" type="number" min="1" value="5"></div>
       </div>
       <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-top:12px;padding:10px 12px;background:var(--vlak);border-radius:8px;font-size:13px">
         <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="uDoor" ${m['Partij'] ? '' : 'checked'}> <b>nu doorzetten</b> naar de gekozen partij</label>
@@ -393,8 +407,31 @@ function openMelding(id) {
         </div>
       </div>
       </div>
+      <div style="margin-top:10px;padding:10px 12px;background:var(--vlak);border-radius:8px;font-size:13px">
+        <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="uSoc" onchange="$('#uSocBlok').style.display=this.checked?'block':'none'">
+          <b>sociaal punt</b>&nbsp;<span class="dim">vastleggen in het sociaal dossier van Ulohôf ${esc(m['Woning'])}, eventueel met een eigen antwoord aan de bewoner</span></label>
+        <div id="uSocBlok" style="display:none;margin-top:8px">
+          <div class="velden">
+            <div class="veld"><label>Soort</label><select id="uSocSoort">${opties(soc().lijsten.soorten, 'Contact gehad')}</select></div>
+            <div class="veld"><label>Onderwerp</label><select id="uSocOnd"><option value=""></option>${opties(soc().lijsten.onderwerpen, '')}</select></div>
+            <div class="veld"><label>Opvolgen op</label><input id="uSocOpv" type="date"></div>
+            <div class="veld vol"><label>Wat speelt er (voor het dossier) *</label><textarea id="uSocOms" placeholder="Kort en feitelijk, alleen het sociale deel van de mail"></textarea></div>
+            <div class="veld vol"><label>Antwoord aan de bewoner <span class="dim">(leeg = niet mailen; ${h && h['E-mail'] ? 'naar ' + esc(h['E-mail']) : 'adres uit de mail'}, vanuit joure@)</span></label>
+              <input id="uSocMailOnd" value="${esc('Uw bericht – Ulohôf ' + m['Woning'])}" style="margin-bottom:6px">
+              <textarea id="uSocMail" style="min-height:150px">${esc(sociaalAanhef(h))}</textarea></div>
+          </div>
+          <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:4px">
+            <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="uSocModus" value="versturen" checked> direct mailen</label>
+            <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="uSocModus" value="concept"> als concept</label>
+            <span style="flex:1"></span>
+            <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="uSocAlleen"> <b>geen klacht</b>: melding hierna verwijderen (mail blijft, label eraf)</label>
+          </div>
+        </div>
+      </div>
       <div class="voet"><button class="knop grijs" onclick="sluitAlles()">Annuleren</button><button class="knop" id="uOpslaan" onclick="bewaarMelding('${esc(id)}')">Opslaan</button></div>
     </div>`);
+  $('#uPartij').addEventListener('change', () => { $('#uNpBlok').style.display = $('#uPartij').value === '__nieuw' ? 'grid' : 'none'; });
+  $('#uNpOrg').addEventListener('input', () => vulBewonerTekst(id));
   vulBewonerTekst(id);
   $('#uPartij').addEventListener('change', () => vulBewonerTekst(id));
   $('#uPrio').addEventListener('change', () => vulBewonerTekst(id));
@@ -402,7 +439,8 @@ function openMelding(id) {
 }
 function bewonerTekst(m, h) {
   const pc = $('#uPartij') ? $('#uPartij').value : m['Partij'];
-  const pp = (D.partijen || []).find(x => x.code === pc);
+  const pp = pc === '__nieuw' ? ($('#uNpOrg') && $('#uNpOrg').value.trim() ? { code: '', organisatie: $('#uNpOrg').value.trim() } : null)
+    : (D.partijen || []).find(x => x.code === pc);
   const spoed = ($('#uPrio') ? $('#uPrio').value : m['Prioriteit']) === 'Spoed';
   const vol = h ? naamVan(h) : '';
   const t = vol.match(/^(mevrouw|mevr\.?|meneer|de heer|dhr\.?)\s+/i);
@@ -425,16 +463,57 @@ function vulBewonerTekst(id) {
   const t = $('#uBewTekst');
   if (!t.dataset.handmatig) t.value = bewonerTekst(m, h);
 }
+function sociaalAanhef(h) {
+  const vol = h ? naamVan(h) : '';
+  const t = vol.match(/^(mevrouw|mevr\.?|meneer|de heer|dhr\.?)\s+/i);
+  const naam = t ? (/^m(evr|evrouw)/i.test(t[1]) ? 'mevrouw ' : 'meneer ') + (h['Achternaam'] || vol.split(' ').pop()) : vol;
+  return 'Beste ' + (naam || 'bewoner') + ',\n\n\n\nMet vriendelijke groet,\n\nTeam Joure\nBuurtwonen · joure@buurtwonen.nl';
+}
+function socInvoer() {
+  if (!$('#uSoc') || !$('#uSoc').checked) return null;
+  const mail = $('#uSocMail').value.trim();
+  const leeg = mail.replace(/\s+/g, ' ') === sociaalAanhef(null).replace(/\s+/g, ' ') || !/\w/.test(mail.replace(/^Beste[^\n]*\n|Met vriendelijke groet[\s\S]*$/g, ''));
+  return { soort: $('#uSocSoort').value, onderwerp: $('#uSocOnd').value, opvolgenOp: $('#uSocOpv').value, omschrijving: $('#uSocOms').value.trim(),
+    mailOnderwerp: $('#uSocMailOnd').value.trim(), mailTekst: leeg ? '' : mail,
+    mailModus: document.querySelector('input[name=uSocModus]:checked').value, alleen: $('#uSocAlleen').checked };
+}
+function alleenSociaal(id) {
+  $('#uSoc').checked = true; $('#uSocBlok').style.display = 'block'; $('#uSocAlleen').checked = true;
+  $('#uDoor').checked = false;
+  if ($('#uBew')) { $('#uBew').checked = false; $('#uBewBlok').style.display = 'none'; }
+  $('#uSocOms').focus(); $('#uSocBlok').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+async function geenMelding(id, wijze) {
+  if (!confirm(wijze === 'prullenbak' ? 'Melding ' + id + ' verwijderen en de mail naar de prullenbak (30 dagen terug te halen)?'
+    : 'Melding ' + id + ' verwijderen? De mail blijft in Gmail, alleen het label gaat eraf.')) return;
+  laden(true, 'Verwijderen…');
+  try { const r = await server('dashboardGeenMelding', id, wijze); D = r.gegevens; verwerk(); sluitAlles(); toast(r.tekst); }
+  catch (e) { toast(e.message, true); } finally { laden(false); }
+}
 async function bewaarMelding(id) {
-  const u = { id, partij: $('#uPartij').value, status: $('#uStatus').value, prioriteit: $('#uPrio').value, categorie: $('#uCat').value, titel: $('#uTitel').value.trim(),
+  const sc = socInvoer();
+  if (sc && !sc.omschrijving) { toast('Vul bij het sociaal punt in wat er speelt', true); return; }
+  if (sc && sc.alleen) {
+    if (!confirm('Sociaal punt vastleggen' + (sc.mailTekst ? ', bewoner ' + (sc.mailModus === 'versturen' ? 'mailen' : 'concept-mail') : '') + ' en melding ' + id + ' verwijderen?')) return;
+    $('#uOpslaan').disabled = true; laden(true, 'Vastleggen in sociaal dossier…');
+    try { const r = await server('dashboardMeldingNaarSociaal', id, sc); D = r.gegevens; verwerk(); sluitAlles(); toast(r.tekst); }
+    catch (e) { toast(e.message, true); $('#uOpslaan').disabled = false; } finally { laden(false); }
+    return;
+  }
+  const nieuw = $('#uPartij').value === '__nieuw';
+  const np = nieuw ? { organisatie: $('#uNpOrg').value.trim(), contact: $('#uNpCon').value.trim(), email: $('#uNpMail').value.trim(),
+    telefoon: $('#uNpTel').value.trim(), termijn: Number($('#uNpTerm').value) || 5 } : null;
+  if (np && (!np.organisatie || !np.email)) { toast('Vul bij de nieuwe partij de organisatie en het e-mailadres in', true); return; }
+  const u = { id, partij: nieuw ? '' : $('#uPartij').value, nieuwePartij: np, sociaal: sc, status: $('#uStatus').value, prioriteit: $('#uPrio').value, categorie: $('#uCat').value, titel: $('#uTitel').value.trim(),
     uitvoerder: $('#uUit').value.trim(), notitie: $('#uNot').value.trim(), herinnering: $('#uHer').checked,
     doorzetten: $('#uDoor').checked ? document.querySelector('input[name=uModus]:checked').value : '',
     bewonerTekst: $('#uBew') && $('#uBew').checked ? $('#uBewTekst').value : '',
     bewonerModus: document.querySelector('input[name=uBewModus]:checked') ? document.querySelector('input[name=uBewModus]:checked').value : 'versturen' };
-  if (u.doorzetten && !u.partij) { toast('Kies eerst DGV of MVGM om door te zetten', true); return; }
-  $('#uOpslaan').disabled = true; laden(true, u.doorzetten ? 'Doorzetten naar ' + u.partij + '…' : 'Opslaan…');
+  const naar = np ? np.organisatie : u.partij;
+  if (u.doorzetten && !naar) { toast('Kies eerst een partij om door te zetten', true); return; }
+  $('#uOpslaan').disabled = true; laden(true, u.doorzetten ? 'Doorzetten naar ' + naar + '…' : 'Opslaan…');
   try { D = await server('dashboardMeldingBijwerken', u); verwerk(); openMelding(id);
-    toast('Melding ' + id + ' bijgewerkt' + (u.doorzetten ? (u.doorzetten === 'versturen' ? ' en gemaild naar ' : ' — concept klaar in Gmail voor ') + u.partij : '') + (u.herinnering ? ' · herinnering verstuurd' : '')); }
+    toast('Melding ' + id + ' bijgewerkt' + (u.doorzetten ? (u.doorzetten === 'versturen' ? ' en gemaild naar ' : ' — concept klaar in Gmail voor ') + naar : '') + (np ? ' · ' + np.organisatie + ' opgeslagen bij Partijen' : '') + (sc ? ' · sociaal punt vastgelegd' : '') + (u.herinnering ? ' · herinnering verstuurd' : '')); }
   catch (e) { toast(e.message, true); $('#uOpslaan').disabled = false; } finally { laden(false); }
 }
 

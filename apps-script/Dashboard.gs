@@ -195,6 +195,29 @@ function dashboardMeldingBijwerken(u) {
   return dashboardGegevens();
 }
 
+function dashboardGeenMelding(id, wijze) {
+  vereisBeheerder_();
+  const lock = LockService.getDocumentLock(); lock.waitLock(20000);
+  let tekst;
+  try { tekst = geenMelding_(id, wijze); } finally { lock.releaseLock(); }
+  vernieuwOverzichtVeilig_();
+  return { tekst: tekst, gegevens: dashboardGegevens() };
+}
+
+/** Mail was geen klacht maar een sociaal punt: vastleggen in Sociaal (evt. bewoner mailen) en de melding verwijderen. */
+function dashboardMeldingNaarSociaal(id, s) {
+  vereisBeheerder_();
+  const lock = LockService.getDocumentLock(); lock.waitLock(20000);
+  let tekst;
+  try {
+    const m = leesTabel_(CONFIG.TABBLADEN.MELDINGEN).find(r => r["Melding ID"] === id);
+    if (!m) throw new Error("Melding " + id + " niet gevonden.");
+    tekst = sociaalUitMelding_(m, s) + "; " + geenMelding_(id, "label");
+  } finally { lock.releaseLock(); }
+  vernieuwOverzichtVeilig_();
+  return { tekst: tekst, gegevens: dashboardGegevens() };
+}
+
 function dashboardNieuweMelding(f) {
   const r = verwerkHandmatigeMelding(f);
   return { id: r.id, waarschuwing: r.waarschuwing, gegevens: dashboardGegevens() };

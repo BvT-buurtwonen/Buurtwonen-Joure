@@ -217,12 +217,48 @@ function bewaarFotos_(meldingId, woning, fotos) {
 
 function volgendMeldingId_() {
   const jaar = datumTekst_(new Date(), "yyyy");
-  let max = 0;
+  // Ook het hoogste ooit uitgegeven nummer onthouden: een verwijderde melding geeft zijn nummer niet vrij
+  const props = PropertiesService.getDocumentProperties();
+  let max = Number(props.getProperty("laatsteMelding_" + jaar)) || 0;
   leesTabel_(CONFIG.TABBLADEN.MELDINGEN).forEach(m => {
     const r = String(m["Melding ID"] || "").match(/^KLM-(\d{4})-(\d+)$/);
     if (r && r[1] === jaar) max = Math.max(max, Number(r[2]));
   });
+  props.setProperty("laatsteMelding_" + jaar, String(max + 1));
   return "KLM-" + jaar + "-" + String(max + 1).padStart(3, "0");
+}
+
+/**
+ * Geen melding (sinds 1.13.0): voor oude of niet-relevante mails die toch binnenkwamen.
+ * wijze "label" = label van de mail halen (mail blijft in Gmail); "prullenbak" = mail naar de prullenbak.
+ * De regel in Meldingen en de fotomap verdwijnen; het logboek houdt bij wat er is gebeurd.
+ * Alleen voor meldingen die nog niet zijn doorgezet.
+ */
+function geenMelding_(id, wijze) {
+  const naam = CONFIG.TABBLADEN.MELDINGEN;
+  const m = leesTabel_(naam).find(r => r["Melding ID"] === id);
+  if (!m) throw new Error("Melding " + id + " niet gevonden.");
+  if (m["Partij"] && m["Status"] !== ST.NIEUW) {
+    throw new Error("Melding " + id + " is al doorgezet naar " + m["Partij"] + ". Zet de status op 'Afgehandeld' in plaats van verwijderen.");
+  }
+  let mail = "geen mail";
+  if (m["Gmail-draad"]) {
+    try {
+      const t = GmailApp.getThreadById(String(m["Gmail-draad"]));
+      if (t) {
+        try { t.removeLabel(gmailLabel_(CONFIG.MELDINGEN.LABEL)); } catch (e) { /* label al weg */ }
+        if (wijze === "prullenbak") { t.moveToTrash(); mail = "mail naar de prullenbak"; }
+        else mail = "label van de mail gehaald";
+      }
+    } catch (e) {
+      mail = "mail niet meer gevonden";
+    }
+  }
+  const map = (String(m["Foto's"] || "").match(/folders\/([\w-]+)/) || [])[1];
+  if (map) { try { DriveApp.getFolderById(map).setTrashed(true); } catch (e) { /* map al weg */ } }
+  blad_(naam).deleteRow(m._rij);
+  logRegel_("Melding", m["Woning"], "", id, "Geen melding: verwijderd (" + mail + ") – " + (m["Titel"] || ""));
+  return id + " verwijderd (" + mail + ")";
 }
 
 // ---------------------------------------------------------------- Handmatige melding

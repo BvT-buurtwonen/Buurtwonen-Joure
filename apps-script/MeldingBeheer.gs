@@ -85,13 +85,20 @@ function bewaarMeldingUpdate(u) {
     const rij = m._rij;
     const wijzigingen = [];
 
+    // Nieuwe partij (bijv. strooibedrijf): eerst vastleggen in tabblad Partijen, daarna gewoon doorzetten
+    if (u.nieuwePartij) u.partij = voegPartijToe_(u.nieuwePartij);
     if (u.doorzetten) {
-      if (!u.partij) throw new Error("Kies eerst DGV of MVGM om door te zetten.");
+      if (!u.partij) throw new Error("Kies eerst een partij om door te zetten.");
       uit.push(doorzettenMelding_(m, u.partij, u.doorzetten === "versturen"));
       m = zoek();
     }
     if (u.bewonerTekst && String(u.bewonerTekst).trim()) {
       uit.push(stuurBewonerBericht_(m, String(u.bewonerTekst).trim(), u.bewonerModus === "versturen"));
+      m = zoek();
+    }
+    // Sociaal deel van dezelfde mail: eigen antwoord aan de bewoner en een regel in het sociaal dossier
+    if (u.sociaal && String(u.sociaal.omschrijving || "").trim()) {
+      uit.push(sociaalUitMelding_(m, u.sociaal));
       m = zoek();
     }
     if (u.status && u.status !== m["Status"] && !(u.doorzetten && u.status === ST.NIEUW)) {

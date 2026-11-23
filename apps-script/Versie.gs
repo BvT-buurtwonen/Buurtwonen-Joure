@@ -3,9 +3,19 @@
  * Bij elke nieuwe versie: VERSIE ophogen, regel bovenaan VERSIEGESCHIEDENIS,
  * en zo nodig een migratie (eenmalige aanpassing van tabbladen) toevoegen.
  */
-const VERSIE = "1.12.0";
+const VERSIE = "1.13.0";
 
 const VERSIEGESCHIEDENIS = [
+  {
+    versie: "1.13.0", datum: "2026-11-23",
+    wijzigingen: [
+      "Niet elke mail is een klacht: bij een nieuwe melding kies je bovenaan 'Klacht / melding', 'Alleen sociaal', 'Geen actie' (label eraf, mail blijft) of 'Mail verwijderen' (naar de prullenbak)",
+      "Nieuwe partij direct vanuit een melding (bijv. strooidienst of gemeente): naam en e-mail worden opgeslagen in het tabblad Partijen en de melding gaat er meteen heen",
+      "Sociaal punt uit een melding: het sociale deel van een mail vastleggen in het sociaal dossier, met een eigen antwoord aan de bewoner (direct of als concept)",
+      "Mail aan de bewoner gaat ook als het adres niet in Huurders staat maar de melding uit Gmail kwam",
+      "Meldingsnummers worden niet opnieuw uitgegeven nadat een melding is verwijderd"
+    ]
+  },
   {
     versie: "1.12.0", datum: "2026-11-23",
     wijzigingen: [

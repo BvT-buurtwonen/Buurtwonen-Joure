@@ -263,6 +263,28 @@ function verwerkHandmatigeMelding(f) {
   return { id: meldingId, waarschuwing: waarschuwing };
 }
 
+/**
+ * Zoekt een Gmail-label; maakt het alleen aan als het echt niet bestaat.
+ * Vindt ook labels met andere hoofdletters of als sublabel (bijv. "Projecten/projecten-001-joure-klachten"),
+ * want createLabel faalt dan met "Label name exists or conflicts".
+ */
 function gmailLabel_(naam) {
-  return GmailApp.getUserLabelByName(naam) || GmailApp.createLabel(naam);
+  const exact = GmailApp.getUserLabelByName(naam);
+  if (exact) return exact;
+  const zoek = () => {
+    const klein = String(naam).toLowerCase();
+    const alle = GmailApp.getUserLabels();
+    return alle.find(l => l.getName().toLowerCase() === klein) ||
+      alle.find(l => l.getName().toLowerCase().split("/").pop() === klein) || null;
+  };
+  const gevonden = zoek();
+  if (gevonden) return gevonden;
+  try {
+    return GmailApp.createLabel(naam);
+  } catch (e) {
+    const alsnog = zoek();
+    if (alsnog) return alsnog;
+    throw new Error("Gmail-label '" + naam + "' kon niet worden gevonden of aangemaakt (" + e.message + "). " +
+      "Controleer in Gmail of er een label met (bijna) dezelfde naam bestaat en hernoem dat naar precies '" + naam + "'.");
+  }
 }

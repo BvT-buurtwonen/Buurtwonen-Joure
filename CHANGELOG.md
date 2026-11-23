@@ -2,6 +2,10 @@
 
 Gegenereerd uit `apps-script/Versie.gs` (VERSIEGESCHIEDENIS).
 
+## 1.10.1 – 2026-11-23
+
+- Gmail ophalen: foutmelding 'Label name exists or conflicts' opgelost – bestaande labels worden ook gevonden met andere hoofdletters of als sublabel
+
 ## 1.10.0 – 2026-11-23
 
 - Nieuw menu-item '⬇️ Bijwerken vanuit GitHub…': nieuwe versies installeren vanuit de sheet zelf, op elke computer, zonder beheermap of .dat-bestand

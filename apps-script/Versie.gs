@@ -3,9 +3,13 @@
  * Bij elke nieuwe versie: VERSIE ophogen, regel bovenaan VERSIEGESCHIEDENIS,
  * en zo nodig een migratie (eenmalige aanpassing van tabbladen) toevoegen.
  */
-const VERSIE = "1.10.0";
+const VERSIE = "1.10.1";
 
 const VERSIEGESCHIEDENIS = [
+  {
+    versie: "1.10.1", datum: "2026-11-23",
+    wijzigingen: ["Gmail ophalen: foutmelding 'Label name exists or conflicts' opgelost – bestaande labels worden ook gevonden met andere hoofdletters of als sublabel"]
+  },
   {
     versie: "1.10.0", datum: "2026-11-23",
     wijzigingen: [

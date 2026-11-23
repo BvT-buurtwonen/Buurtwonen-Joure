@@ -1,0 +1,77 @@
+# Zet de code uit apps-script/ in het Apps Script-project van Buurtwonen Joure en werkt het dashboard bij.
+# Starten: vanuit de sheet (🏠 Buurtwonen Joure → ⬇️ Bijwerken vanuit GitHub…) of hier via Actions → Run workflow.
+# Nodig (Settings → Secrets and variables → Actions): CLASPRC_JSON (inlog clasp) en SCRIPT_ID.
+name: Installeren in Google
+
+on:
+  workflow_dispatch:
+    inputs:
+      opmerking:
+        description: "Opmerking (optioneel)"
+        required: false
+        default: ""
+
+concurrency:
+  group: installeren
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  installeren:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: clasp installeren
+        run: npm install -g @google/clasp@3.4.1 --no-audit --no-fund --loglevel=error
+
+      - name: Inlog en project klaarzetten
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          SCRIPT_ID: ${{ secrets.SCRIPT_ID }}
+        run: |
+          if [ -z "$CLASPRC_JSON" ] || [ -z "$SCRIPT_ID" ]; then
+            echo "::error::Secret CLASPRC_JSON of SCRIPT_ID ontbreekt (Settings → Secrets and variables → Actions)."; exit 1
+          fi
+          printf '%s' "$CLASPRC_JSON" > ~/.clasprc.json
+          mkdir -p backup/src
+          printf '{"scriptId":"%s","rootDir":"src"}' "$SCRIPT_ID" > backup/.clasp.json
+          printf '{"scriptId":"%s","rootDir":"apps-script"}' "$SCRIPT_ID" > .clasp.json
+
+      - name: Versie bepalen
+        id: v
+        run: echo "versie=$(grep -oP 'const VERSIE = "\K[0-9.]+' apps-script/Versie.gs)" >> "$GITHUB_OUTPUT"
+
+      - name: Back-up van de huidige code in Google
+        run: clasp -u buurtwonen-joure -P backup pull
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backup-voor-${{ steps.v.outputs.versie }}
+          path: backup/src
+          retention-days: 90
+
+      - name: Code naar Google
+        run: clasp -u buurtwonen-joure -P . push --force
+
+      - name: Dashboard bijwerken
+        run: |
+          ids=$(clasp -u buurtwonen-joure -P . deployments | grep -oP 'AKfyc[\w-]+(?=\s+@[0-9]+)' | sort -u)
+          if [ -z "$ids" ]; then echo "::warning::Geen dashboard-implementatie gevonden."; fi
+          for id in $ids; do clasp -u buurtwonen-joure -P . deploy -i "$id" -d "Buurtwonen Joure ${{ steps.v.outputs.versie }}"; done
+
+      - name: Samenvatting
+        run: |
+          {
+            echo "### Buurtwonen Joure ${{ steps.v.outputs.versie }} geïnstalleerd"
+            echo ""
+            echo "Commit ${GITHUB_SHA::7}. Herlaad de Joure-sheet (F5) en het dashboard (Ctrl+F5)."
+            echo "De code van vóór de installatie staat als back-up bij deze run (Artifacts)."
+          } >> "$GITHUB_STEP_SUMMARY"

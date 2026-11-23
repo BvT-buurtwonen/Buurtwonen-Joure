@@ -3,9 +3,17 @@
  * Bij elke nieuwe versie: VERSIE ophogen, regel bovenaan VERSIEGESCHIEDENIS,
  * en zo nodig een migratie (eenmalige aanpassing van tabbladen) toevoegen.
  */
-const VERSIE = "1.10.1";
+const VERSIE = "1.11.0";
 
 const VERSIEGESCHIEDENIS = [
+  {
+    versie: "1.11.0", datum: "2026-11-23",
+    wijzigingen: [
+      "'⬇️ Bijwerken vanuit GitHub…' installeert nu via GitHub zelf (workflow 'Installeren in Google'): Google staat niet toe dat het script zichzelf vervangt",
+      "Het venster volgt de installatie stap voor stap en meldt wanneer de sheet en het dashboard herladen kunnen worden",
+      "Installeren kan ook vanaf elk apparaat in GitHub: Actions → Installeren in Google → Run workflow"
+    ]
+  },
   {
     versie: "1.10.1", datum: "2026-11-23",
     wijzigingen: ["Gmail ophalen: foutmelding 'Label name exists or conflicts' opgelost – bestaande labels worden ook gevonden met andere hoofdletters of als sublabel"]

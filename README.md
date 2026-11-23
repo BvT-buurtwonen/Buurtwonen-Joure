@@ -22,15 +22,24 @@ woningen, huurders en contracten, meldingen naar DGV en MVGM, huurbetalingen, so
 2. Verhoog `VERSIE` in `apps-script/Versie.gs` en zet bovenaan `VERSIEGESCHIEDENIS` een regel met dezelfde versie, de datum en de wijzigingen.
 3. Wijzigt er iets in de sheet (nieuw tabblad, kolom, gegevens)? Voeg een migratie toe in `MIGRATIES` (Versie.gs). Een migratie moet veilig opnieuw kunnen draaien.
 4. Maak de update: `python3 tools/maak_update.py apps-script uit` → `uit/BuurtwonenJoure-update-X.Y.Z.dat`.
-5. Commit en push naar `main`. **Installeren kan op elke computer vanuit de sheet:** menu 🏠 Buurtwonen Joure →
-   **⬇️ Bijwerken vanuit GitHub…** (eenmalig per gebruiker een GitHub-leessleutel plakken; die wordt in de
-   gebruikerseigenschappen bewaard). Het venster toont versie en wijzigingen; installeren maakt een back-up in Drive,
-   vervangt de code via de Apps Script API en werkt het dashboard bij. Reserve-routes:
-   menu **Update installeren (.dat-bestand)** of de beheermap op de pc: snelkoppeling **Buurtwonen Joure bijwerken** → `j`.
-   Het bijwerkprogramma haalt de nieuwste versie **rechtstreeks uit GitHub** (eenmalig een leessleutel nodig, zie hieronder).
-   Het script en het dashboard worden bijgewerkt; migraties draaien bij het herladen van de sheet.
-   De beheerscripts zelf worden daarbij ook bijgewerkt vanuit `beheer/scripts`.
-   Een `.dat`-bestand op het bureaublad of in Downloads werkt nog steeds als reserve (bijv. als GitHub niet bereikbaar is).
+5. Commit en push naar `main`. **Installeren (zonder pc):**
+   - vanuit de sheet: menu 🏠 Buurtwonen Joure → **⬇️ Bijwerken vanuit GitHub…** → *Installeren*; of
+   - vanaf elk apparaat in GitHub: **Actions → Installeren in Google → Run workflow**.
+
+   De workflow `.github/workflows/installeren.yml` maakt een back-up van de huidige code (artifact bij de run),
+   zet `apps-script/` met clasp in Google en werkt het dashboard bij. Migraties draaien bij het herladen van de sheet.
+   Reserve: de beheermap op de pc (haalt ook uit GitHub) of een `.dat`-bestand.
+
+### Eenmalige instellingen voor installeren via GitHub
+
+- **Secrets** (repository → Settings → Secrets and variables → Actions):
+  - `CLASPRC_JSON`: de inhoud van `%USERPROFILE%\.clasprc.json` op de pc waar de beheermap is ingelogd (Google-inlog van clasp).
+  - `SCRIPT_ID`: het Script-ID (Apps Script → Projectinstellingen, of `scriptId` in `.clasp.json` van de beheermap).
+- **Sleutel voor de sheet** (per gebruiker): fine-grained token, alleen repository buurtwonen-joure,
+  rechten **Contents: Read-only** en **Actions: Read and write**. Wordt bij de eerste keer in het venster geplakt
+  en in de gebruikerseigenschappen bewaard.
+- Verloopt de Google-inlog (run faalt bij "Back-up" of "Code naar Google")? Log op de pc opnieuw in met
+  `1_installeren.cmd` en zet de nieuwe inhoud van `.clasprc.json` in het secret `CLASPRC_JSON`.
 
 ### GitHub-leessleutel (eenmalig per pc)
 

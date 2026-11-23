@@ -2,6 +2,12 @@
 
 Gegenereerd uit `apps-script/Versie.gs` (VERSIEGESCHIEDENIS).
 
+## 1.11.0 – 2026-11-23
+
+- '⬇️ Bijwerken vanuit GitHub…' installeert nu via GitHub zelf (workflow 'Installeren in Google'): Google staat niet toe dat het script zichzelf vervangt
+- Het venster volgt de installatie stap voor stap en meldt wanneer de sheet en het dashboard herladen kunnen worden
+- Installeren kan ook vanaf elk apparaat in GitHub: Actions → Installeren in Google → Run workflow
+
 ## 1.10.1 – 2026-11-23
 
 - Gmail ophalen: foutmelding 'Label name exists or conflicts' opgelost – bestaande labels worden ook gevonden met andere hoofdletters of als sublabel

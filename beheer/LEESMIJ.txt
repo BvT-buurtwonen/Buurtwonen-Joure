@@ -15,8 +15,10 @@ EENMALIG
    - Er komt een snelkoppeling "Buurtwonen Joure bijwerken" op je bureaublad.
 
 NIEUWE VERSIE
-1. Zet het bestand BuurtwonenJoure-update-x.y.z.dat op je bureaublad of in Downloads.
-2. Dubbelklik "Buurtwonen Joure bijwerken".
+1. Dubbelklik "Buurtwonen Joure bijwerken". De nieuwste versie wordt uit GitHub gehaald
+   (BvT-buurtwonen/buurtwonen-joure). De eerste keer vraagt het venster om een GitHub-leessleutel;
+   volg de stappen op het scherm. Een .dat-bestand op het bureaublad werkt nog als reserve.
+2. (niet meer nodig: .dat-bestand neerzetten)
 3. Controleer versie en wijzigingen en typ j.
 4. Herlaad de Joure-sheet (F5) en kies Buurtwonen Joure -> Versie-informatie.
 

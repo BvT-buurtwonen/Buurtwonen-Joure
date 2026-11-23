@@ -22,13 +22,25 @@ woningen, huurders en contracten, meldingen naar DGV en MVGM, huurbetalingen, so
 2. Verhoog `VERSIE` in `apps-script/Versie.gs` en zet bovenaan `VERSIEGESCHIEDENIS` een regel met dezelfde versie, de datum en de wijzigingen.
 3. Wijzigt er iets in de sheet (nieuw tabblad, kolom, gegevens)? Voeg een migratie toe in `MIGRATIES` (Versie.gs). Een migratie moet veilig opnieuw kunnen draaien.
 4. Maak de update: `python3 tools/maak_update.py apps-script uit` → `uit/BuurtwonenJoure-update-X.Y.Z.dat`.
-5. Installeren op de pc: `.dat` op het bureaublad → snelkoppeling **Buurtwonen Joure bijwerken** → `j`.
+5. Commit en push naar `main`. Installeren op de pc: snelkoppeling **Buurtwonen Joure bijwerken** → `j`.
+   Het bijwerkprogramma haalt de nieuwste versie **rechtstreeks uit GitHub** (eenmalig een leessleutel nodig, zie hieronder).
    Het script en het dashboard worden bijgewerkt; migraties draaien bij het herladen van de sheet.
+   De beheerscripts zelf worden daarbij ook bijgewerkt vanuit `beheer/scripts`.
+   Een `.dat`-bestand op het bureaublad of in Downloads werkt nog steeds als reserve (bijv. als GitHub niet bereikbaar is).
+
+### GitHub-leessleutel (eenmalig per pc)
+
+Bij de eerste keer bijwerken vraagt het programma om een *fine-grained personal access token*:
+github.com/settings/personal-access-tokens/new → resource owner **BvT-buurtwonen** → alleen repository
+**buurtwonen-joure** → Repository permissions → **Contents: Read-only**. De sleutel wordt versleuteld voor de
+Windows-gebruiker opgeslagen in `github-toegang.txt` in de beheermap (staat in `.gitignore`).
+Verlopen of ingetrokken? Het programma vraagt vanzelf om een nieuwe.
 
 ## Problemen oplossen
 
 | Melding / probleem | Oorzaak | Oplossing |
 |---|---|---|
+| "De GitHub-sleutel werkt niet (meer)" | Leessleutel verlopen of ingetrokken | Nieuwe sleutel maken (zie hierboven) en plakken |
 | `FOUT: No credentials found.` bij bijwerken | De opgeslagen Google-inlog van clasp is verlopen of ingetrokken | Dubbelklik `1_installeren.cmd` in de beheermap, log in als benjamin@buurtwonen.nl, daarna opnieuw bijwerken |
 | Dashboard blijft op "Dashboard laden…" | Fout in het paginascript, of het dashboard draait nog een oude versie | F12 → Console. Rode balk met regelnummer = scriptfout. Anders: Apps Script → Implementeren → Implementaties beheren → potlood → Nieuwe versie |
 | "Onjuist opgemaakte HTML-content" | JavaScript met HTML-stukjes in een `.html`-bestand | Zie regel 1 hieronder; het dashboardscript hoort in `DashboardScript.gs` |

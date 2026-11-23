@@ -10,9 +10,17 @@ try {
     $huidig = VersieVan $Src
     Write-Host ("Geïnstalleerd: {0}" -f $huidig)
 
-    Kop "Nieuwste update zoeken"
-    $mappen = @([Environment]::GetFolderPath("Desktop"), (Join-Path $env:USERPROFILE "Downloads"), $Basis, $Verwerkt) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique
+    Kop "Nieuwste versie zoeken"
     $kandidaten = @()
+    $gh = $null
+    try {
+        $gh = LeesGitHubUpdate
+        $kandidaten += $gh
+        Write-Host ("GitHub: versie {0}  (commit {1}: {2})" -f $gh.versie, $gh.sha, $gh.commitTekst)
+    } catch {
+        Let ("GitHub is niet bereikbaar: " + $_.Exception.Message + "`nIk zoek nog naar een .dat-bestand op het bureaublad of in Downloads.")
+    }
+    $mappen = @([Environment]::GetFolderPath("Desktop"), (Join-Path $env:USERPROFILE "Downloads"), $Basis, $Verwerkt) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique
     foreach ($m in $mappen) {
         foreach ($f in Get-ChildItem -Path $m -Filter "BuurtwonenJoure-update-*.dat" -File -ErrorAction SilentlyContinue) {
             $p = $null
@@ -21,16 +29,16 @@ try {
         }
     }
     if (-not $kandidaten.Count) {
-        throw "Geen update voor Buurtwonen Joure gevonden op het bureaublad, in Downloads of in deze map.`n(Bestandsnaam: BuurtwonenJoure-update-x.y.z.dat)"
+        throw "Geen update gevonden: GitHub was niet bereikbaar en er staat geen BuurtwonenJoure-update-x.y.z.dat op het bureaublad of in Downloads."
     }
     $sleutel = { $v = $_.versie.Split("."); [int]$v[0] * 1000000 + [int]$v[1] * 1000 + [int]$v[2] }
     # Nieuwste versie; bij gelijke versie liever een bestand buiten de map 'updates'
-    $nieuwste = $kandidaten | Sort-Object -Property @{ Expression = $sleutel; Descending = $true }, @{ Expression = { $_.pad -like "$Verwerkt*" }; Descending = $false } | Select-Object -First 1
+    $nieuwste = $kandidaten | Sort-Object -Property @{ Expression = $sleutel; Descending = $true }, @{ Expression = { $_.bron -eq "github" }; Descending = $true }, @{ Expression = { $_.pad -like "$Verwerkt*" }; Descending = $false } | Select-Object -First 1
     $vgl = VergelijkVersie $nieuwste.versie $huidig
     if ($vgl -lt 0) {
         throw "Alleen oudere updates gevonden (nieuwste: $($nieuwste.versie)); geïnstalleerd is $huidig. Er is niets veranderd.`nTerug naar een oudere versie? Gebruik 3_terugzetten."
     }
-    Write-Host ("Gevonden: " + $nieuwste.pad)
+    Write-Host ("Bron: " + $nieuwste.pad)
     if (-not $nieuwste.geldig) { throw "Het controlegetal klopt niet: het bestand is onvolledig of aangepast. Download het opnieuw." }
     Write-Host ""
     Write-Host ("Update:        {0}  ({1})" -f $nieuwste.versie, $nieuwste.datum) -ForegroundColor White
@@ -63,18 +71,24 @@ try {
     }
     DashboardBijwerken $nieuwste.versie
     New-Item -ItemType Directory -Force -Path $Verwerkt | Out-Null
-    $doel = Join-Path $Verwerkt (Split-Path $nieuwste.pad -Leaf)
-    if ($nieuwste.pad -ne $doel) { Move-Item -Force $nieuwste.pad $doel }
+    if ($nieuwste.bron -ne "github") {
+        $doel = Join-Path $Verwerkt (Split-Path $nieuwste.pad -Leaf)
+        if ($nieuwste.pad -ne $doel) { Move-Item -Force $nieuwste.pad $doel }
+    }
     # oudere updatebestanden van Buurtwonen Joure op bureaublad/Downloads opruimen naar 'updates'
-    foreach ($k in $kandidaten) { if ((VergelijkVersie $k.versie $nieuwste.versie) -lt 0 -and $k.pad -notlike "$Verwerkt*" -and (Test-Path $k.pad)) { Move-Item -Force $k.pad (Join-Path $Verwerkt (Split-Path $k.pad -Leaf)) } }
+    foreach ($k in $kandidaten) { if ($k.bron -ne "github" -and (VergelijkVersie $k.versie $nieuwste.versie) -le 0 -and $k.pad -ne $nieuwste.pad -and $k.pad -notlike "$Verwerkt*" -and (Test-Path $k.pad)) { Move-Item -Force $k.pad (Join-Path $Verwerkt (Split-Path $k.pad -Leaf)) } }
 
     Kop "Klaar"
     Ok "Versie $($nieuwste.versie) staat in het script."
     Write-Host "Herlaad nu de Google Sheet van Joure (F5) en kies Buurtwonen Joure -> Versie-informatie."
     $adres = Join-Path $Basis "dashboard-adres.txt"
     if (Test-Path $adres) { Write-Host ("Dashboard: " + [IO.File]::ReadAllText($adres, $Utf8)) }
-    Write-Host "Het .dat-bestand is verplaatst naar: $Verwerkt"
+    if ($nieuwste.bron -eq "github") { Write-Host ("Geïnstalleerd vanuit GitHub, commit " + $nieuwste.sha + ".") }
+    else { Write-Host "Het .dat-bestand is verplaatst naar: $Verwerkt" }
+    BeheerScriptsBijwerken $gh
 } catch {
     Fout $_.Exception.Message
+} finally {
+    if ($gh -and $gh.tmp -and (Test-Path $gh.tmp)) { Remove-Item -Recurse -Force $gh.tmp -ErrorAction SilentlyContinue }
 }
 Einde

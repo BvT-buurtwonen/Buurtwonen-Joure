@@ -11,6 +11,9 @@ $ClaspUser = "buurtwonen-joure"
 $Product   = "buurtwonen-joure"
 $Kopregel  = "BUURTWONEN-JOURE-UPDATE 1"
 $Utf8     = New-Object System.Text.UTF8Encoding $false
+$GitHubRepo   = "BvT-buurtwonen/buurtwonen-joure"
+$GitHubTak    = "main"
+$TokenBestand = Join-Path $Basis "github-toegang.txt"
 
 function Kop($t)   { Write-Host ""; Write-Host "== $t ==" -ForegroundColor Cyan; Write-Host "" }
 function Ok($t)    { Write-Host $t -ForegroundColor Green }
@@ -171,4 +174,95 @@ function PictogrammenBijwerken {
             }
         }
     } catch {}
+}
+
+
+# ---------------------------------------------------------------- GitHub (sinds 1.9.2)
+
+# Toegangssleutel (fine-grained token, alleen lezen) staat versleuteld voor deze Windows-gebruiker in github-toegang.txt.
+function GitHubToken([switch]$Nieuw) {
+    if ($Nieuw -or -not (Test-Path $TokenBestand)) {
+        Write-Host ""
+        Write-Host "Voor bijwerken vanuit GitHub is eenmalig een toegangssleutel nodig (alleen lezen):" -ForegroundColor White
+        Write-Host "  1. Ga naar https://github.com/settings/personal-access-tokens/new"
+        Write-Host "  2. Naam: Buurtwonen Joure bijwerken  ·  Vervaldatum: bijv. 1 jaar"
+        Write-Host "  3. Resource owner: BvT-buurtwonen  ·  Repository access: Only select repositories -> buurtwonen-joure"
+        Write-Host "  4. Permissions -> Repository permissions -> Contents: Read-only"
+        Write-Host "  5. Generate token en kopieer de sleutel (begint met github_pat_)"
+        Write-Host ""
+        $veilig = Read-Host "Plak de sleutel hier (je ziet niets tijdens het plakken) en druk Enter" -AsSecureString
+        if (-not $veilig -or $veilig.Length -eq 0) { throw "Geen sleutel ingevoerd." }
+        [IO.File]::WriteAllText($TokenBestand, ($veilig | ConvertFrom-SecureString), $Utf8)
+    }
+    $veilig = [IO.File]::ReadAllText($TokenBestand, $Utf8).Trim() | ConvertTo-SecureString
+    $b = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($veilig)
+    try { return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($b) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b) }
+}
+
+function GitHubKoppen($token) {
+    return @{ Authorization = "Bearer $token"; "User-Agent" = "BuurtwonenJoure-beheer"; Accept = "application/vnd.github+json"; "X-GitHub-Api-Version" = "2022-11-28" }
+}
+
+# Haalt de nieuwste code van GitHub op en geeft een object zoals LeesUpdate (versie, datum, wijzigingen, bestanden).
+function LeesGitHubUpdate {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $token = GitHubToken
+    $koppen = GitHubKoppen $token
+    try {
+        $commit = Invoke-RestMethod -Uri "https://api.github.com/repos/$GitHubRepo/commits/$GitHubTak" -Headers $koppen
+    } catch {
+        $code = 0; try { $code = [int]$_.Exception.Response.StatusCode } catch {}
+        if ($code -eq 401 -or $code -eq 403 -or $code -eq 404) {
+            Let "De GitHub-sleutel werkt niet (meer) (HTTP $code). Maak een nieuwe aan."
+            $token = GitHubToken -Nieuw; $koppen = GitHubKoppen $token
+            $commit = Invoke-RestMethod -Uri "https://api.github.com/repos/$GitHubRepo/commits/$GitHubTak" -Headers $koppen
+        } else { throw }
+    }
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) ("bwj-" + [guid]::NewGuid().ToString("N"))
+    New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+    $zip = Join-Path $tmp "code.zip"
+    Invoke-WebRequest -Uri "https://api.github.com/repos/$GitHubRepo/zipball/$GitHubTak" -Headers $koppen -OutFile $zip -UseBasicParsing
+    Expand-Archive -Path $zip -DestinationPath $tmp -Force
+    $wortel = Get-ChildItem $tmp -Directory | Select-Object -First 1
+    $as = Join-Path $wortel.FullName "apps-script"
+    if (-not (Test-Path (Join-Path $as "Versie.gs"))) { throw "In GitHub ontbreekt apps-script/Versie.gs." }
+    $bestanden = @()
+    foreach ($f in Get-ChildItem $as -File | Where-Object { $_.Extension -in ".gs", ".html", ".json" }) {
+        $type = switch ($f.Extension) { ".json" { "JSON" } ".html" { "HTML" } default { "SERVER_JS" } }
+        $bestanden += [pscustomobject]@{ name = $f.BaseName; type = $type; source = [IO.File]::ReadAllText($f.FullName, [Text.Encoding]::UTF8) }
+    }
+    $v = [IO.File]::ReadAllText((Join-Path $as "Versie.gs"), [Text.Encoding]::UTF8)
+    $versie = [regex]::Match($v, 'const\s+VERSIE\s*=\s*"([\d.]+)"').Groups[1].Value
+    $start = $v.IndexOf("VERSIEGESCHIEDENIS")
+    $blok = $v.Substring($start)
+    $eind = $blok.IndexOf("`n  }")
+    if ($eind -gt 0) { $blok = $blok.Substring(0, $eind) }
+    $datum = [regex]::Match($blok, 'datum:\s*"([\d-]+)"').Groups[1].Value
+    $wijz = @()
+    $w = $blok.IndexOf("wijzigingen:")
+    if ($w -ge 0) {
+        foreach ($m in [regex]::Matches($blok.Substring($w), '"((?:[^"\\]|\\.)*)"')) { $wijz += ($m.Groups[1].Value -replace '\\"', '"') }
+    }
+    $sha = [string]$commit.sha
+    return [pscustomobject]@{
+        product = $Product; versie = $versie; datum = $datum; wijzigingen = $wijz; bestanden = $bestanden; minimaleVersie = $null
+        geldig = $true; bron = "github"; sha = $sha.Substring(0, 7); commitTekst = ([string]$commit.commit.message).Split("`n")[0]
+        pad = "GitHub $GitHubRepo (commit $($sha.Substring(0, 7)))"; map = $wortel.FullName; tmp = $tmp
+    }
+}
+
+# Werkt de beheerscripts zelf bij vanuit dezelfde GitHub-download (alleen bestanden die echt veranderd zijn).
+function BeheerScriptsBijwerken($gh) {
+    if (-not $gh -or -not $gh.map) { return }
+    $bron = Join-Path $gh.map "beheer\scripts"
+    if (-not (Test-Path $bron)) { return }
+    $n = 0
+    foreach ($f in Get-ChildItem $bron -File -Filter "*.ps1") {
+        $doel = Join-Path $PSScriptRoot $f.Name
+        $nieuw = [IO.File]::ReadAllBytes($f.FullName)
+        if (-not (Test-Path $doel) -or -not ([Convert]::ToBase64String($nieuw) -eq [Convert]::ToBase64String([IO.File]::ReadAllBytes($doel)))) {
+            [IO.File]::WriteAllBytes($doel, $nieuw); $n++
+        }
+    }
+    if ($n) { Write-Host "Beheerscripts bijgewerkt vanuit GitHub ($n bestand(en))." }
 }

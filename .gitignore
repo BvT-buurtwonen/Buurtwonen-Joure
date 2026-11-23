@@ -10,3 +10,4 @@ beheer/updates/
 node_modules/
 .clasp.json
 .clasprc.json
+beheer/github-toegang.txt

@@ -98,10 +98,12 @@ function verwerk() {
   $('#tSoc').textContent = socOpen; $('#tSoc').classList.toggle('verborgen', !socOpen);
   const open = D.meldingen.filter(isOpen).length;
   $('#tOpen').textContent = open; $('#tOpen').classList.toggle('verborgen', !open);
+  const postOpen = (D.post || []).filter(p => p['Status'] === 'Te behandelen').length;
+  $('#tPost').textContent = postOpen; $('#tPost').classList.toggle('verborgen', !postOpen);
   teken();
 }
 function teken() {
-  ({ overzicht: tOverzicht, woningen: tWoningen, meldingen: tMeldingen, sociaal: tSociaal, contracten: tContracten, financieel: tFinancieel, logboek: tLogboek })[tab]();
+  ({ overzicht: tOverzicht, woningen: tWoningen, post: tPost, meldingen: tMeldingen, sociaal: tSociaal, contracten: tContracten, financieel: tFinancieel, logboek: tLogboek })[tab]();
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   tab = b.dataset.tab;
@@ -132,6 +134,8 @@ function plattegrond() {
 
 function aandachtspunten() {
   const uit = [];
+  const post = (D.post || []).filter(p => p['Status'] === 'Te behandelen');
+  if (post.length) uit.push({ ico: '✉️', bg: 'var(--oranje-bg)', t: `${post.length} bericht(en) te behandelen`, s: 'kies per bericht: klacht, sociaal of algemeen', k: `gaNaar('post')` });
   D.meldingen.filter(m => isOpen(m) && m['Prioriteit'] === 'Spoed').forEach(m =>
     uit.push({ ico: '🚨', bg: 'var(--rood-bg)', t: `Spoed: ${m['Titel'] || m['Categorie']}`, s: `Ulohôf ${m['Woning']} · ${m['Melding ID']} · ${dagenSinds(m['Datum'])} dagen open`, k: `openMelding('${m['Melding ID']}')` }));
   D.meldingen.filter(m => isOpen(m) && m['Prioriteit'] !== 'Spoed' && !m.opvolgenNu && dagenSinds(m['Datum']) > 14).forEach(m =>
@@ -628,7 +632,8 @@ $('#kGmail').onclick = async () => {
   try {
     const r = await server('dashboardGmailOphalen'); D = r.gegevens; verwerk();
     const x = r.resultaat;
-    toast((x.verwerkt ? x.verwerkt + ' nieuwe melding(en) bij Te verdelen: ' + x.ids.join(', ') + '. ' : 'Geen nieuwe meldingen. ') + (x.reacties ? x.reacties + ' reactie(s) van DGV/MVGM gekoppeld.' : 'Geen nieuwe reacties.') + (x.fouten.length ? ' Niet gelukt: ' + x.fouten.join(' ') : ''), x.fouten.length > 0);
+    toast((x.verwerkt ? x.verwerkt + ' nieuw(e) bericht(en) bij Post: ' + x.ids.join(', ') + '. ' : 'Geen nieuwe mail. ') + (x.reacties ? x.reacties + ' reactie(s) van partijen gekoppeld.' : '') + (x.fouten.length ? ' Niet gelukt: ' + x.fouten.join(' ') : ''), !!x.fouten.length);
+    if (x.verwerkt) gaNaar('post');
   } catch (e) { toast(e.message, true); } finally { laden(false); }
 };
 
@@ -746,6 +751,167 @@ async function bewaarContact(id) {
   $('#cOpslaan').disabled = true; laden(true, 'Opslaan…');
   try { D = await server('dashboardContactpersoon', f); verwerk(); sluitAlles(); if (f.woning) openWoning(Number(f.woning)); toast('Contactpersoon opgeslagen'); }
   catch (e) { toast(e.message, true); $('#cOpslaan').disabled = false; } finally { laden(false); }
+}
+
+/* ================================================================ POST (sinds 1.14.0) */
+const postAlle = () => D.post || [];
+function tPost() {
+  const f = UI.pFilter || 'Te behandelen', z = (UI.pZoek || '').toLowerCase();
+  const lijst = postAlle().filter(p => (f === 'Alle' || p['Status'] === f || (f === 'Afgehandeld' && p['Status'] === 'Geen actie'))
+    && (!z || [p['Post ID'], p['Van'], p['E-mail'], p['Onderwerp'], p['Tekst'], p['Woning'], p['Afhandeling']].join(' ').toLowerCase().includes(z)))
+    .sort((a, b) => f === 'Te behandelen' ? String(a['Ontvangen']).localeCompare(String(b['Ontvangen'])) : String(b['Ontvangen']).localeCompare(String(a['Ontvangen'])));
+  $('#tab-post').innerHTML = `<div class="werkbalk">${['Te behandelen', 'Afgehandeld', 'Alle'].map(s => `<button class="chip ${f === s ? 'actief' : ''}" onclick="UI.pFilter='${s}';tPost()">${s}</button>`).join('')}
+      <input class="zoek" placeholder="Zoek in post…" value="${esc(UI.pZoek || '')}" oninput="UI.pZoek=this.value;tPost();this.focus();this.setSelectionRange(this.value.length,this.value.length)">
+      <span style="margin-left:auto"></span><button class="knop grijs" onclick="$('#kGmail').click()">📥 Gmail ophalen</button></div>
+    <div class="kaart"><h2>${f === 'Te behandelen' ? 'Te behandelen' : f} <span class="rechts">${lijst.length} bericht(en) · niet elke mail is een klacht: kies per bericht wat ermee moet</span></h2>
+      ${lijst.length ? `<ul class="lijst">${lijst.map(p => `<li style="cursor:pointer" onclick="postVenster('${esc(p['Post ID'])}')">
+        <div style="min-width:92px" class="dim">${dat(p['Ontvangen'])}<br><small>${esc(p['Post ID'])}</small></div>
+        <div style="flex:1;min-width:0"><b>${esc(p['Onderwerp'] || '(geen onderwerp)')}</b> <span class="dim">· ${esc(p['Van'])}${p['Woning'] ? ' · Ulohôf ' + esc(p['Woning']) : ''}${p['Bijlagen'] ? ' · 📎' : ''}</span>
+          <div class="dim" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(String(p['Tekst'] || '').replace(/\s+/g, ' ').slice(0, 220))}</div>
+          ${p['Status'] !== 'Te behandelen' ? `<div style="font-size:12px;margin-top:2px">${badge(p['Status'])} ${esc(p['Afhandeling'] || '')}</div>` : ''}</div></li>`).join('')}</ul>`
+        : `<div class="leeg">${f === 'Te behandelen' ? 'Geen post te behandelen 🎉' : 'Niets in deze selectie'}</div>`}</div>`;
+}
+
+function postWoningOpties(nr) {
+  return `<option value="">– geen / hele complex –</option>` + D.woningen.map(w => {
+    const c = D.W[w['Nr']] && D.W[w['Nr']].contract, h = c ? persoon(c['Hoofdhuurder ID']) : null;
+    return `<option value="${esc(w['Nr'])}" ${String(w['Nr']) === String(nr) ? 'selected' : ''}>Ulohôf ${esc(w['Nr'])} – ${esc(w['Functie'] !== 'Wonen' ? 'gemeenschappelijke ruimte' : (h ? naamVan(h) : 'leeg'))}</option>`;
+  }).join('');
+}
+function postHuurder(nr) { const p = D.W[nr], c = p && p.contract; return c ? persoon(c['Hoofdhuurder ID']) : null; }
+function postAanhef(h, van) {
+  const vol = h ? naamVan(h) : (van || '');
+  const t = vol.match(/^(mevrouw|mevr\.?|meneer|de heer|dhr\.?)\s+/i);
+  const naam = t ? (/^m(evr|evrouw)/i.test(t[1]) ? 'mevrouw ' : 'meneer ') + ((h && h['Achternaam']) || vol.split(' ').pop()) : vol;
+  return 'Beste ' + (naam || 'bewoner') + ',';
+}
+const POST_GROET = '\n\nMet vriendelijke groet,\n\nTeam Joure\nBuurtwonen · joure@buurtwonen.nl';
+function klachtBevestiging(h, org, spoed, titel, tel) {
+  titel = titel ? titel.charAt(0).toLowerCase() + titel.slice(1) : '';
+  return postAanhef(h) + '\n\nHartelijk dank voor uw melding' + (titel ? ' (' + titel + ')' : '') + '. Wat vervelend dat u hier last van heeft.\n\n' +
+    (org ? 'Wij hebben uw melding doorgegeven aan ' + org + ' onder nummer {nummer}. Zij nemen contact met u op om een afspraak te maken.\n\n'
+         : 'Wij hebben uw melding geregistreerd onder nummer {nummer} en zetten deze zo snel mogelijk door.\n\n') +
+    (spoed && tel ? 'Is het dringend? Bel dan ook zelf ' + org + ': ' + tel + '.\n\n' : '') +
+    'Wilt u ons laten weten welke afspraak er met u is gemaakt, of wanneer het probleem is opgelost? U kunt gewoon op deze mail antwoorden.' + POST_GROET;
+}
+
+function klachtBlok(i, p) {
+  const partijen = D.partijen || [];
+  return `<div class="pk" data-i="${i}" style="margin-top:8px;padding:10px 12px;border:1px solid var(--lijn);border-radius:8px;background:#fff">
+    <div style="display:flex;align-items:center;gap:8px;font-size:13px"><b>Klacht ${i + 1}</b>${i ? `<button class="knop grijs klein" style="margin-left:auto" onclick="this.closest('.pk').remove()">✕ weghalen</button>` : ''}</div>
+    <div class="velden">
+      <div class="veld twee"><label>Titel *</label><input class="kTitel" value="${i ? '' : esc(p['Onderwerp'] || '')}" oninput="vulKlacht(this)"></div>
+      <div class="veld"><label>Categorie</label><select class="kCat">${opties(D.lijsten.categorie, 'Onderhoud / Overig')}</select></div>
+      <div class="veld vol"><label>Omschrijving (gaat naar de partij) *</label><textarea class="kOms" style="min-height:90px">${i ? '' : esc(p['Tekst'] || '')}</textarea></div>
+      <div class="veld"><label>Partij</label><select class="kPartij" onchange="this.closest('.pk').querySelector('.kNp').style.display=this.value==='__nieuw'?'grid':'none';vulKlacht(this)"><option value="">– nog niet –</option>${partijen.map(x => `<option value="${esc(x.code)}">${esc(x.code)}${x.organisatie && x.organisatie !== x.code ? ' – ' + esc(x.organisatie) : ''}</option>`).join('')}<option value="__nieuw">+ Nieuwe partij…</option></select></div>
+      <div class="veld"><label>Prioriteit</label><select class="kPrio" onchange="vulKlacht(this)">${opties(['Normaal', 'Spoed', 'Laag'], 'Normaal')}</select></div>
+      <div class="veld"><label>Doorzetten</label><select class="kDoor"><option value="concept">als concept</option><option value="versturen">direct mailen</option><option value="">nog niet</option></select></div>
+    </div>
+    <div class="kNp velden" style="display:none;margin-top:8px;padding:8px 10px;border:1px dashed var(--lijn);border-radius:8px">
+      <div class="veld twee"><label>Organisatie *</label><input class="kNpOrg" placeholder="bijv. Strooidienst Joure" oninput="vulKlacht(this)"></div>
+      <div class="veld"><label>Contactpersoon</label><input class="kNpCon"></div>
+      <div class="veld twee"><label>E-mail *</label><input class="kNpMail" type="email"></div>
+      <div class="veld"><label>Telefoon</label><input class="kNpTel"></div>
+    </div>
+    <label style="display:flex;gap:6px;align-items:center;margin-top:8px;font-size:13px"><input type="checkbox" class="kBew" style="width:auto" onchange="this.closest('.pk').querySelector('.kBewBlok').style.display=this.checked?'block':'none'"> bevestiging aan de bewoner</label>
+    <div class="kBewBlok" style="display:none;margin-top:6px"><textarea class="kBewTekst" style="width:100%;min-height:150px;font:inherit;font-size:13px"></textarea>
+      <div style="display:flex;gap:14px;font-size:13px"><label style="display:flex;gap:6px;align-items:center"><input type="radio" name="kBewM${i}" value="versturen" checked style="width:auto"> direct mailen</label>
+      <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="kBewM${i}" value="concept" style="width:auto"> als concept</label><span class="dim" style="margin-left:auto">{nummer} wordt het meldingsnummer</span></div></div>
+  </div>`;
+}
+function vulKlacht(el) {
+  const b = el.closest('.pk'), t = b.querySelector('.kBewTekst');
+  if (t.dataset.handmatig) return;
+  const pc = b.querySelector('.kPartij').value;
+  const pp = pc === '__nieuw' ? { organisatie: b.querySelector('.kNpOrg').value.trim() } : (D.partijen || []).find(x => x.code === pc);
+  const telRuw = pp && pp.telefoon ? String(pp.telefoon) : '';
+  t.value = klachtBevestiging(postHuurder($('#pWon').value), pp ? (pp.organisatie || pp.code) : '', b.querySelector('.kPrio').value === 'Spoed',
+    b.querySelector('.kTitel').value.trim(), telRuw.split('(')[0].split('/')[0].trim());
+}
+
+function postVenster(id) {
+  const p = postAlle().find(x => x['Post ID'] === id); if (!p) return;
+  const open = p['Status'] === 'Te behandelen';
+  const h = postHuurder(p['Woning']);
+  const S = soc();
+  const sectie = (sleutel, ico, titel, uitleg, inhoud) => `<div style="margin-top:10px;padding:10px 12px;background:var(--vlak);border-radius:8px;font-size:13px">
+    <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="pA${sleutel}" style="width:auto" onchange="$('#pB${sleutel}').style.display=this.checked?'block':'none'"> <b>${ico} ${titel}</b>&nbsp;<span class="dim">${uitleg}</span></label>
+    <div id="pB${sleutel}" style="display:none;margin-top:8px">${inhoud}</div></div>`;
+  openVenster(`<div class="kop"><h2>${esc(p['Onderwerp'] || '(geen onderwerp)')}</h2>${badge(p['Status'])}<button class="knop grijs klein" style="margin-left:auto" onclick="sluitAlles()">✕</button></div>
+    <div class="inh">
+      <dl class="dl"><dt>Bericht</dt><dd>${esc(p['Post ID'])} · ontvangen ${dat(p['Ontvangen'])}</dd>
+        <dt>Van</dt><dd>${esc(p['Van'])} ${mail(p['E-mail'])}</dd>
+        ${p['Bijlagen'] ? `<dt>Bijlagen</dt><dd><a href="${esc(p['Bijlagen'])}" target="_blank">Map in Drive openen</a></dd>` : ''}
+        ${!open ? `<dt>Afhandeling</dt><dd>${esc(p['Afhandeling'] || '')} · ${dat(p['Behandeld op'])} · ${esc(p['Door'] || '')}</dd>` : ''}</dl>
+      <h3 style="font-size:12px;color:var(--grijs);text-transform:uppercase;margin:14px 0 6px">Bericht</h3>
+      <div class="tekstblok" style="max-height:260px;overflow:auto">${esc(p['Tekst'])}</div>
+      ${open ? `
+      <div class="velden" style="margin-top:12px"><div class="veld twee"><label>Woning</label><select id="pWon" onchange="document.querySelectorAll('.pk .kTitel').forEach(vulKlacht)">${postWoningOpties(p['Woning'])}</select></div></div>
+      <h3 style="font-size:12px;color:var(--grijs);text-transform:uppercase;margin:16px 0 4px">Afhandeling <span style="text-transform:none;font-weight:400">— kies één of meer</span></h3>
+      ${sectie('Kl', '🔧', 'Klacht', 'wordt een melding, eventueel meteen doorgezet', `<div id="pKlachten">${klachtBlok(0, p)}</div>
+        <button class="knop grijs klein" style="margin-top:8px" onclick="const n=document.querySelectorAll('.pk').length;$('#pKlachten').insertAdjacentHTML('beforeend',klachtBlok(n,{}))">+ nog een klacht uit dit bericht</button>`)}
+      ${sectie('So', '💬', 'Sociaal', 'in het sociaal dossier van de woning, eventueel met een eigen antwoord', `<div class="velden">
+          <div class="veld"><label>Soort</label><select id="pSoSoort">${opties(S.lijsten.soorten, 'Contact gehad')}</select></div>
+          <div class="veld"><label>Onderwerp</label><select id="pSoOnd"><option value=""></option>${opties(S.lijsten.onderwerpen, '')}</select></div>
+          <div class="veld"><label>Opvolgen op</label><input id="pSoOpv" type="date"></div>
+          <div class="veld vol"><label>Wat speelt er (voor het dossier) *</label><textarea id="pSoOms" placeholder="Kort en feitelijk"></textarea></div>
+          <div class="veld vol"><label>Antwoord aan de bewoner <span class="dim">(leeg laten = niet mailen)</span></label>
+            <input id="pSoMailOnd" value="${esc('Re: ' + (p['Onderwerp'] || ''))}" style="margin-bottom:6px"><textarea id="pSoMail" style="min-height:130px">${esc(postAanhef(h, p['Van']) + '\n\n' + POST_GROET)}</textarea></div></div>
+        <div style="display:flex;gap:14px"><label style="display:flex;gap:6px;align-items:center"><input type="radio" name="pSoM" value="versturen" checked style="width:auto"> direct mailen</label>
+          <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="pSoM" value="concept" style="width:auto"> als concept</label></div>`)}
+      ${sectie('Al', '📋', 'Algemeen', 'notitie in het logboek, eventueel met een antwoord aan de afzender', `<div class="velden">
+          <div class="veld vol"><label>Notitie</label><textarea id="pAlNot" placeholder="bijv. ter info, afspraak gemaakt, doorgestuurd naar…"></textarea></div>
+          <div class="veld vol"><label>Antwoord aan ${esc(p['E-mail'] || 'de afzender')} <span class="dim">(leeg laten = niet mailen)</span></label>
+            <input id="pAlMailOnd" value="${esc('Re: ' + (p['Onderwerp'] || ''))}" style="margin-bottom:6px"><textarea id="pAlMail" style="min-height:110px">${esc(postAanhef(null, p['Van']) + '\n\n' + POST_GROET)}</textarea></div></div>
+        <div style="display:flex;gap:14px"><label style="display:flex;gap:6px;align-items:center"><input type="radio" name="pAlM" value="versturen" checked style="width:auto"> direct mailen</label>
+          <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="pAlM" value="concept" style="width:auto"> als concept</label></div>`)}
+      <label style="display:flex;gap:6px;align-items:center;margin-top:12px;font-size:13px"><input type="checkbox" id="pWeg" style="width:auto"> mail daarna naar de prullenbak in Gmail</label>
+      </div>
+      <div class="voet"><button class="knop grijs" onclick="sluitAlles()">Annuleren</button><button class="knop grijs" onclick="postAfhandelen('${esc(id)}', true)">Geen actie</button><button class="knop" id="pOpslaan" onclick="postAfhandelen('${esc(id)}', false)">Afhandelen</button></div>`
+      : `</div><div class="voet"><button class="knop grijs" onclick="sluitAlles()">Sluiten</button></div>`}`);
+  document.querySelectorAll('.pk .kTitel').forEach(vulKlacht);
+  document.querySelectorAll('.kBewTekst').forEach(t => t.addEventListener('input', () => { t.dataset.handmatig = '1'; }));
+  $('#pKlachten') && $('#pKlachten').addEventListener('input', e => { if (e.target.classList.contains('kBewTekst')) e.target.dataset.handmatig = '1'; });
+}
+
+function postTekstIngevuld(t) { return !!t && /\w/.test(t.replace(/^Beste[^\n]*\n?/, '').replace(/Met vriendelijke groet[\s\S]*$/, '')); }
+async function postAfhandelen(id, geenActie) {
+  const f = { postId: id, woning: $('#pWon') ? $('#pWon').value : '', klachten: [], sociaal: null, algemeen: null, geenActie: !!geenActie, mailWeg: $('#pWeg') && $('#pWeg').checked };
+  if (!geenActie) {
+    if ($('#pAKl').checked) {
+      for (const b of document.querySelectorAll('.pk')) {
+        const q = s => b.querySelector(s), i = b.dataset.i;
+        const nieuw = q('.kPartij').value === '__nieuw';
+        const k = { titel: q('.kTitel').value.trim(), categorie: q('.kCat').value, prioriteit: q('.kPrio').value, omschrijving: q('.kOms').value.trim(),
+          partij: nieuw ? '' : q('.kPartij').value, doorzetten: q('.kDoor').value,
+          nieuwePartij: nieuw ? { organisatie: q('.kNpOrg').value.trim(), contact: q('.kNpCon').value.trim(), email: q('.kNpMail').value.trim(), telefoon: q('.kNpTel').value.trim() } : null,
+          bewonerTekst: q('.kBew').checked ? q('.kBewTekst').value : '', bewonerModus: (document.querySelector(`input[name=kBewM${i}]:checked`) || {}).value || 'versturen' };
+        if (!k.titel || !k.omschrijving) { toast('Vul bij klacht ' + (Number(i) + 1) + ' de titel en omschrijving in', true); return; }
+        if (nieuw && (!k.nieuwePartij.organisatie || !k.nieuwePartij.email)) { toast('Vul bij de nieuwe partij de organisatie en het e-mailadres in', true); return; }
+        f.klachten.push(k);
+      }
+    }
+    if ($('#pASo').checked) {
+      const mailT = $('#pSoMail').value.trim();
+      f.sociaal = { soort: $('#pSoSoort').value, onderwerp: $('#pSoOnd').value, opvolgenOp: $('#pSoOpv').value, omschrijving: $('#pSoOms').value.trim(),
+        mailOnderwerp: $('#pSoMailOnd').value.trim(), mailTekst: postTekstIngevuld(mailT) ? mailT : '', mailModus: document.querySelector('input[name=pSoM]:checked').value };
+      if (!f.sociaal.omschrijving) { toast('Vul bij sociaal in wat er speelt', true); return; }
+    }
+    if ($('#pAAl').checked) {
+      const mailT = $('#pAlMail').value.trim();
+      f.algemeen = { notitie: $('#pAlNot').value.trim(), mailOnderwerp: $('#pAlMailOnd').value.trim(), mailTekst: postTekstIngevuld(mailT) ? mailT : '',
+        mailModus: document.querySelector('input[name=pAlM]:checked').value };
+      if (!f.algemeen.notitie && !f.algemeen.mailTekst) { toast('Vul bij algemeen een notitie of een antwoord in', true); return; }
+    }
+    if (!f.klachten.length && !f.sociaal && !f.algemeen) { toast('Kies klacht, sociaal en/of algemeen — of klik op Geen actie', true); return; }
+    if ((f.klachten.length || f.sociaal) && !f.woning) { toast('Kies eerst de woning', true); return; }
+  } else if (!confirm('Bericht ' + id + ' afsluiten zonder actie?' + (f.mailWeg ? ' De mail gaat naar de prullenbak.' : ''))) return;
+  if ($('#pOpslaan')) $('#pOpslaan').disabled = true;
+  laden(true, 'Afhandelen…');
+  try {
+    const r = await server('dashboardPostAfhandelen', f); D = r.gegevens; verwerk(); sluitAlles();
+    toast(id + ': ' + r.tekst + (r.fouten && r.fouten.length ? ' · NIET GELUKT: ' + r.fouten.join('; ') : ''), !!(r.fouten && r.fouten.length));
+  } catch (e) { toast(e.message, true); if ($('#pOpslaan')) $('#pOpslaan').disabled = false; } finally { laden(false); }
 }
 
 /* Incassobestand inlezen – bouwt het scherm in een container (gebruikt in IncassoDialoog en BetalingenPagina). */

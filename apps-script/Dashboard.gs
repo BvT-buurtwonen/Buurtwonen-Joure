@@ -128,6 +128,7 @@ function bouwDashboardGegevens_() {
     partijen: Object.values(partijen_()),
     documenten: leesDocumentenVoorDashboard_(),
     sociaal: sociaalGegevens_(),
+    post: postGegevens_(),
     woningmappen: JSON.parse(PropertiesService.getDocumentProperties().getProperty("woningmappen") || "{}"),
     lijsten: { categorie: lijst_("Categorie"), status: STATUSSEN }
   });

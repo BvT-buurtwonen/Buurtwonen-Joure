@@ -22,9 +22,10 @@ woningen, huurders en contracten, meldingen naar DGV en MVGM, huurbetalingen, so
 2. Verhoog `VERSIE` in `apps-script/Versie.gs` en zet bovenaan `VERSIEGESCHIEDENIS` een regel met dezelfde versie, de datum en de wijzigingen.
 3. Wijzigt er iets in de sheet (nieuw tabblad, kolom, gegevens)? Voeg een migratie toe in `MIGRATIES` (Versie.gs). Een migratie moet veilig opnieuw kunnen draaien.
 4. Maak de update: `python3 tools/maak_update.py apps-script uit` → `uit/BuurtwonenJoure-update-X.Y.Z.dat`.
-5. Commit en push naar `main`. **Installeren (zonder pc):**
-   - vanuit de sheet: menu 🏠 Buurtwonen Joure → **⬇️ Bijwerken vanuit GitHub…** → *Installeren*; of
-   - vanaf elk apparaat in GitHub: **Actions → Installeren in Google → Run workflow**.
+5. Commit en push naar `main` (of voeg de pull request samen). **Installeren gaat dan vanzelf**: elke wijziging in
+   `apps-script/` op `main` start de workflow *Installeren in Google*. Herlaad daarna de sheet en het dashboard.
+   Handmatig opnieuw installeren kan nog via de sheet (🏠 Buurtwonen Joure → **⬇️ Bijwerken vanuit GitHub…**)
+   of in GitHub via **Actions → Installeren in Google → Run workflow**.
 
    De workflow `.github/workflows/installeren.yml` maakt een back-up van de huidige code (artifact bij de run),
    zet `apps-script/` met clasp in Google en werkt het dashboard bij. Migraties draaien bij het herladen van de sheet.
@@ -77,6 +78,7 @@ Verlopen of ingetrokken? Het programma vraagt vanzelf om een nieuwe.
 
 - E-mail naar partijen en bewoners gaat altijd vanuit **joure@buurtwonen.nl** (gemachtigde mailbox; via "Verzenden als").
   Reply-To = joure@ + de verzender, zodat antwoorden in de eigen mailbox binnenkomen en gekoppeld kunnen worden.
-- Nieuwe meldingen uit Gmail: één label `projecten-001-joure` in de mailbox van de gebruiker die het script draait.
-  Het label blijft op de mail staan; al geregistreerde mails worden herkend aan de Gmail-draad in Meldingen.
+- Mail uit Gmail: één label `projecten-001-joure` in de mailbox van de gebruiker die het script draait. Elke mail komt eerst
+  in het tabblad **Post** (dashboard → Post); daar kies je klacht, sociaal, algemeen of geen actie. Al opgehaalde mails
+  worden herkend aan de Gmail-draad in Post en Meldingen.
 - Dashboard: `…/exec`; administratiepagina (alleen huurbetalingen): `…/exec?pagina=betalingen`.

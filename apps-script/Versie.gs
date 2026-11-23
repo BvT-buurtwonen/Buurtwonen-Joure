@@ -3,9 +3,17 @@
  * Bij elke nieuwe versie: VERSIE ophogen, regel bovenaan VERSIEGESCHIEDENIS,
  * en zo nodig een migratie (eenmalige aanpassing van tabbladen) toevoegen.
  */
-const VERSIE = "1.14.0";
+const VERSIE = "1.14.1";
 
 const VERSIEGESCHIEDENIS = [
+  {
+    versie: "1.14.1", datum: "2026-11-23",
+    wijzigingen: [
+      "Antwoord aan bewoner of afzender (Post en sociaal punt) is nu een vinkje: aangevinkt = er komt altijd een mail; als concept mag je de tekst in Gmail afmaken",
+      "Standaard 'als concept' voor deze antwoorden; direct mailen vraagt om eigen tekst",
+      "Bij elk concept staat in het logboek en de melding in welke mailbox het staat (Concepten van het script-account)"
+    ]
+  },
   {
     versie: "1.14.0", datum: "2026-11-23",
     wijzigingen: [

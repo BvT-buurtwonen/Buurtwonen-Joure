@@ -2,6 +2,12 @@
 
 Gegenereerd uit `apps-script/Versie.gs` (VERSIEGESCHIEDENIS).
 
+## 1.14.1 – 2026-11-23
+
+- Antwoord aan bewoner of afzender (Post en sociaal punt) is nu een vinkje: aangevinkt = er komt altijd een mail; als concept mag je de tekst in Gmail afmaken
+- Standaard 'als concept' voor deze antwoorden; direct mailen vraagt om eigen tekst
+- Bij elk concept staat in het logboek en de melding in welke mailbox het staat (Concepten van het script-account)
+
 ## 1.14.0 – 2026-11-23
 
 - Nieuw tabblad en dashboardtab 'Post': alle mail met het label komt eerst apart binnen, niet meer automatisch als melding

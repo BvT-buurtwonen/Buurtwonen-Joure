@@ -101,7 +101,7 @@ function sociaalVastleggen_(woning, s, herkomst, adres, meldingId) {
     "Afgesloten op": "", "Door": Session.getActiveUser().getEmail() || ""
   });
   logRegel_("Sociaal", woning, "", meldingId || "", id + " " + (herkomst || "") + (s.onderwerp ? " – " + s.onderwerp : ""));
-  return "sociaal punt " + id + (tekst ? (s.mailModus === "versturen" ? ", bewoner gemaild" : ", concept-mail aan bewoner") : "");
+  return "sociaal punt " + id + (tekst ? (s.mailModus === "versturen" ? ", bewoner gemaild" : ", concept-mail aan bewoner (" + conceptPlek_() + ")") : "");
 }
 
 function dashboardSociaalAfsluiten(id, toelichting) {

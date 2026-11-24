@@ -3,9 +3,17 @@
  * Bij elke nieuwe versie: VERSIE ophogen, regel bovenaan VERSIEGESCHIEDENIS,
  * en zo nodig een migratie (eenmalige aanpassing van tabbladen) toevoegen.
  */
-const VERSIE = "1.14.1";
+const VERSIE = "1.14.2";
 
 const VERSIEGESCHIEDENIS = [
+  {
+    versie: "1.14.2", datum: "2026-11-24",
+    wijzigingen: [
+      "Gmail ophalen is veel sneller: alleen mail sinds de vorige controle wordt doorzocht (met 2 dagen marge), niet meer elke keer maanden terug",
+      "Reacties van DGV/MVGM: draden zonder nieuw bericht worden overgeslagen zonder ze te openen",
+      "Nieuw menu-onderdeel '🔎 Gmail volledig doorzoeken (120 dagen)' voor als er toch iets gemist lijkt"
+    ]
+  },
   {
     versie: "1.14.1", datum: "2026-11-23",
     wijzigingen: [

@@ -238,8 +238,9 @@ function stuurHerinnering_(m, aanvulling) {
  * Gelezen wordt de mailbox van het account waaronder het script draait. Werk je als benjamin@ met joure@ als
  * "Verzenden als", dan staat benjamin@ ook in Reply-To van elke uitgaande mail, zodat antwoorden ook daar binnenkomen.
  * Per melding wordt onthouden tot welk tijdstip berichten verwerkt zijn, zodat niets dubbel komt.
+ * Gezocht wordt alleen in mail sinds de vorige controle (min. 2 dagen marge); "volledig" = 120 dagen terug.
  */
-function koppelAntwoorden_() {
+function koppelAntwoorden_(volledig) {
   const naam = CONFIG.TABBLADEN.MELDINGEN;
   const open = {};
   leesTabel_(naam).forEach(m => { if (m["Melding ID"] && m["Partij"] && m["Status"] !== ST.AF) open[m["Melding ID"]] = m; });
@@ -248,7 +249,8 @@ function koppelAntwoorden_() {
   const mailbox = CONFIG.MELDINGEN.MAILBOX.toLowerCase();
   const domein = mailbox.split("@")[1];
   const props = PropertiesService.getDocumentProperties();
-  const threads = GmailApp.search("subject:KLM newer_than:120d", 0, 150);
+  const start0 = Date.now();
+  const threads = GmailApp.search("subject:KLM " + gmailVanaf_("gmailStandReacties", 120, volledig), 0, 150);
   let aantal = 0;
   threads.forEach(t => {
     const id = (String(t.getFirstMessageSubject()).match(/KLM-\d{4}-\d{3,}/) || [])[0];
@@ -258,6 +260,7 @@ function koppelAntwoorden_() {
     const sinds = m["Doorgezet op"] instanceof Date ? m["Doorgezet op"].getTime() : 0;
     const reactie = m["Laatste reactie"] instanceof Date ? m["Laatste reactie"].getTime() : 0;
     let laatst = Math.max(Number(props.getProperty(sleutel) || 0), reactie, sinds - 1);
+    if (t.getLastMessageDate().getTime() <= laatst) return;                    // niets nieuws in deze draad
     const p = partijen[m["Partij"]] || { code: m["Partij"], termijn: 5 };
     t.getMessages().forEach(msg => {
       const tijd = msg.getDate().getTime();
@@ -292,6 +295,7 @@ function koppelAntwoorden_() {
     });
     props.setProperty(sleutel, String(laatst));
   });
+  gmailStandBewaren_("gmailStandReacties", start0);
   return aantal;
 }
 

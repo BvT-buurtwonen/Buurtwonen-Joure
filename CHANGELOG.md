@@ -2,6 +2,10 @@
 
 Gegenereerd uit `apps-script/Versie.gs` (VERSIEGESCHIEDENIS).
 
+## 1.15.1 – 2026-11-24
+
+- Dashboard opende niet ('metatag niet toegestaan'): de niet-toegestane metatag is verwijderd; de paginatitel 'Ulohôf' is nu de naam op het beginscherm
+
 ## 1.15.0 – 2026-11-24
 
 - Telefoonweergave van het dashboard: menubalk onderin (Overzicht, Woningen, Meldingen, Post, Meer), grote velden en invulschermen over het hele scherm

@@ -3,9 +3,15 @@
  * Bij elke nieuwe versie: VERSIE ophogen, regel bovenaan VERSIEGESCHIEDENIS,
  * en zo nodig een migratie (eenmalige aanpassing van tabbladen) toevoegen.
  */
-const VERSIE = "1.15.0";
+const VERSIE = "1.15.1";
 
 const VERSIEGESCHIEDENIS = [
+  {
+    versie: "1.15.1", datum: "2026-11-24",
+    wijzigingen: [
+      "Dashboard opende niet ('metatag niet toegestaan'): de niet-toegestane metatag is verwijderd; de paginatitel 'Ulohôf' is nu de naam op het beginscherm"
+    ]
+  },
   {
     versie: "1.15.0", datum: "2026-11-24",
     wijzigingen: [

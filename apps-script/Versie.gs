@@ -3,9 +3,19 @@
  * Bij elke nieuwe versie: VERSIE ophogen, regel bovenaan VERSIEGESCHIEDENIS,
  * en zo nodig een migratie (eenmalige aanpassing van tabbladen) toevoegen.
  */
-const VERSIE = "1.14.2";
+const VERSIE = "1.15.0";
 
 const VERSIEGESCHIEDENIS = [
+  {
+    versie: "1.15.0", datum: "2026-11-24",
+    wijzigingen: [
+      "Telefoonweergave van het dashboard: menubalk onderin (Overzicht, Woningen, Meldingen, Post, Meer), grote velden en invulschermen over het hele scherm",
+      "Bewoners opzoeken: zoeken op naam, ook medehuurder, telefoonnummer, e-mail of huisnummer; belknop direct op elke woningkaart",
+      "Woningpaneel: knoppen 'Bellen' en 'Mailen' bij hoofd- en medehuurder",
+      "Ronde +-knop op de telefoon voor een nieuwe melding (bij een open woning staat die woning al ingevuld)",
+      "Dashboard op het beginscherm van de telefoon heet 'Ulohôf'"
+    ]
+  },
   {
     versie: "1.14.2", datum: "2026-11-24",
     wijzigingen: [

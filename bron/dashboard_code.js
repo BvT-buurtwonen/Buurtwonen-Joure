@@ -105,9 +105,11 @@ function verwerk() {
 function teken() {
   ({ overzicht: tOverzicht, woningen: tWoningen, post: tPost, meldingen: tMeldingen, sociaal: tSociaal, contracten: tContracten, financieel: tFinancieel, logboek: tLogboek })[tab]();
 }
-document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+document.querySelectorAll('nav button[data-tab]').forEach(b => b.onclick = () => {
   tab = b.dataset.tab;
+  $('#nav').classList.remove('meer');
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('actief', x === b));
+  window.scrollTo(0, 0);
   document.querySelectorAll('main section').forEach(s => s.classList.toggle('verborgen', s.id !== 'tab-' + tab));
   teken();
 });
@@ -182,7 +184,7 @@ function tOverzicht() {
       <div class="kpi ${F.marge < 0 ? 'rood' : 'groen'}"><div class="l">Marge p/m</div><div class="w">${eur(F.marge)}</div><div class="t">na MLA-huur en servicekosten</div></div>
       <div class="kpi ${ontv != null && teOntv && ontv < teOntv ? 'oranje' : 'groen'}"><div class="l">Ontvangen deze maand</div><div class="w">${eur(ontv)}</div><div class="t">${teOntv != null ? 'van ' + eur(teOntv) : 'maand niet in overzicht'}</div></div>
     </div>
-    <div class="kaart"><h2>Plattegrond <span class="rechts">klik op een woning voor details</span></h2>${plattegrond()}</div>
+    <div class="kaart plattegrond"><h2>Plattegrond <span class="rechts">klik op een woning voor details</span></h2>${plattegrond()}</div>
     <div class="raster">
         <div class="kaart"><h2>Aandacht nodig <span class="rechts">${punten.length}</span></h2>
           ${punten.length ? `<ul class="lijst">${punten.map(p => `<li class="klik" onclick="${p.k}"><span class="ico" style="background:${p.bg}">${p.ico}</span><span class="tx"><b>${esc(p.t)}</b><small>${esc(p.s)}</small></span></li>`).join('')}</ul>` : '<div class="leeg">Niets dat aandacht vraagt 🎉</div>'}
@@ -202,26 +204,36 @@ function tWoningen() {
     const p = D.W[w['Nr']];
     if (UI.wFilter === 'Open meldingen' && !p.open) return false;
     if (['Verhuurd', 'Opgezegd', 'Leeg'].includes(UI.wFilter) && w['Status'] !== UI.wFilter) return false;
-    const h = p.contract ? naamVan(persoon(p.contract['Hoofdhuurder ID'])) : '';
-    return !z || (String(w['Nr']) + ' ' + h + ' ' + (w['Kenmerken'] || '')).toLowerCase().includes(z);
+    return !z || zoektekstWoning(w).includes(z);
   });
   $('#tab-woningen').innerHTML = `
     <div class="werkbalk">${filters.map(f => `<button class="chip ${UI.wFilter === f ? 'actief' : ''}" onclick="UI.wFilter='${f}';tWoningen()">${f}</button>`).join('')}
       <input class="zoek" placeholder="Zoek op nummer, naam of kenmerk…" value="${esc(UI.wZoek)}" oninput="UI.wZoek=this.value;tWoningen();this.focus();this.setSelectionRange(this.value.length,this.value.length)"></div>
     <div class="woningen">${lijst.map(w => {
       const p = D.W[w['Nr']], c = p.contract, h = c ? persoon(c['Hoofdhuurder ID']) : null;
-      return `<div class="wk" onclick="openWoning(${w['Nr']})">
+      const telnr = h && h['Telefoon'] ? String(h['Telefoon']).replace(/\s/g, '') : '';
+      return `<div class="wk" onclick="openWoning(${w['Nr']})"><div class="wk-tekst">
         <div class="top"><h4>Ulohôf ${esc(w['Nr'])}</h4>${badge(w['Status'])}</div>
         <div class="naam">${esc(w['Functie'] !== 'Wonen' ? 'Gemeenschappelijke ruimte' : (h ? naamVan(h) : '—'))}</div>
         <div class="klein">${esc(w['GO m²'])} m² · ${esc(w['Hoek/Tussen'])} · ${w['Etage'] === 'BG' ? 'begane grond' : '1e verdieping'} · blok ${esc(w['Blok'])}</div>
         <div class="klein">${c ? eur2(c['Totaal p/m']) + ' p/m' : eur2((w['Kale huur'] || 0) + (w['Servicekosten'] || 0)) + ' p/m'}${h && h['Telefoon'] ? ' · ☎ ' + esc(h['Telefoon']) : ''}</div>
         ${p.open ? `<div class="klein" style="color:var(--rood);font-weight:600;margin-top:4px">🛠️ ${p.open} open melding(en)</div>` : ''}
-      </div>`;
+      </div>${telnr ? `<a class="belknop" href="tel:${esc(telnr)}" onclick="event.stopPropagation()" title="Bel ${esc(naamVan(h))}">📞</a>` : ''}</div>`;
     }).join('') || '<div class="leeg">Geen woningen gevonden</div>'}</div>`;
 }
 
+/** Zoektekst per woning: nummer, namen (hoofd- en medehuurder), telefoon, e-mail en kenmerken. */
+function zoektekstWoning(w) {
+  const p = D.W[w['Nr']], c = p && p.contract;
+  const delen = [w['Nr'], 'ulohof ' + w['Nr'], w['Kenmerken'], w['Huidige huurder']];
+  if (c) [persoon(c['Hoofdhuurder ID']), persoon(c['Medehuurder ID'])].forEach(h => {
+    if (h) delen.push(naamVan(h), h['Telefoon'], String(h['Telefoon'] || '').replace(/\s/g, ''), h['E-mail']);
+  });
+  return delen.filter(Boolean).join(' ').toLowerCase();
+}
+
 function openPaneel(html) { $('#paneel').innerHTML = html; $('#paneel').classList.add('open'); $('#scherm').style.display = 'block'; }
-function sluitAlles() { $('#paneel').classList.remove('open'); $('#venster').style.display = 'none'; $('#scherm').style.display = 'none'; }
+function sluitAlles() { window.__woningOpen = null; $('#paneel').classList.remove('open'); $('#venster').style.display = 'none'; $('#scherm').style.display = 'none'; }
 $('#scherm').onclick = sluitAlles;
 document.addEventListener('keydown', e => { if (e.key === 'Escape') sluitAlles(); });
 
@@ -249,6 +261,7 @@ function docBlok(nr) {
 
 function openWoning(nr) {
   const p = D.W[nr]; if (!p) return;
+  window.__woningOpen = nr;
   const w = p.w, c = p.contract;
   const hoofd = c ? persoon(c['Hoofdhuurder ID']) : null, mede = c ? persoon(c['Medehuurder ID']) : null;
   const rij = D.betalingen.rijen.find(r => r.nr == nr);
@@ -258,6 +271,7 @@ function openWoning(nr) {
   const kop = D.betalingen.maanden.slice(vanaf, tot + 1).map(m => `<th>${maandKort(m)}</th>`).join('');
   const persoonBlok = (h, rol) => h ? `<div style="margin-bottom:10px"><b>${esc(naamVan(h))}</b> <span class="dim">· ${rol}</span><br>
       ${h['Telefoon'] ? '☎ ' + tel(h['Telefoon']) + ' &nbsp; ' : ''}${h['E-mail'] ? '✉ ' + mail(h['E-mail']) : ''}
+      ${h['Telefoon'] || h['E-mail'] ? `<div class="persoonacties">${h['Telefoon'] ? `<a class="knop klein" href="tel:${esc(String(h['Telefoon']).replace(/\s/g, ''))}">📞 Bellen</a>` : ''}${h['E-mail'] ? `<a class="knop grijs klein" href="mailto:${esc(h['E-mail'])}">✉ Mailen</a>` : ''}</div>` : ''}
       ${h['Contactpersoon / opmerking'] ? `<br><span class="dim">Contact: ${esc(h['Contactpersoon / opmerking'])}</span>` : ''}</div>` : '';
   const logW = D.log.filter(l => String(l['Woning']) === String(nr)).reverse().slice(0, 10);
   openPaneel(`
@@ -351,6 +365,7 @@ function openVenster(html) { $('#venster').innerHTML = html; $('#venster').style
 const opties = (lijst, gekozen) => lijst.map(o => `<option ${o === gekozen ? 'selected' : ''}>${esc(o)}</option>`).join('');
 
 function openMelding(id) {
+  window.__woningOpen = null;
   const m = D.meldingen.find(x => x['Melding ID'] === id); if (!m) return;
   $('#paneel').classList.remove('open');
   const p = D.W[m['Woning']], c = p && p.contract, h = c ? persoon(c['Hoofdhuurder ID']) : null;
@@ -629,6 +644,8 @@ function tLogboek() {
 
 /* ================================================================ knoppen */
 $('#kVernieuw').onclick = () => laad();
+$('#kFab').onclick = () => nieuweMelding(document.querySelector('#paneel.open') && window.__woningOpen ? window.__woningOpen : undefined);
+$('#kMeer').onclick = () => $('#nav').classList.toggle('meer');
 $('#kGmail').onclick = async () => {
   laden(true, 'Gmail controleren…');
   try {

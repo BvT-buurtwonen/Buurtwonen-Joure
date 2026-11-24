@@ -2,6 +2,12 @@
 
 Gegenereerd uit `apps-script/Versie.gs` (VERSIEGESCHIEDENIS).
 
+## 1.14.2 – 2026-11-24
+
+- Gmail ophalen is veel sneller: alleen mail sinds de vorige controle wordt doorzocht (met 2 dagen marge), niet meer elke keer maanden terug
+- Reacties van DGV/MVGM: draden zonder nieuw bericht worden overgeslagen zonder ze te openen
+- Nieuw menu-onderdeel '🔎 Gmail volledig doorzoeken (120 dagen)' voor als er toch iets gemist lijkt
+
 ## 1.14.1 – 2026-11-23
 
 - Antwoord aan bewoner of afzender (Post en sociaal punt) is nu een vinkje: aangevinkt = er komt altijd een mail; als concept mag je de tekst in Gmail afmaken

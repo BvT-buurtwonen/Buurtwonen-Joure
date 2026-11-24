@@ -78,9 +78,11 @@ function volgendPostId_() {
 /**
  * Nieuwe mail met het label → regel in Post (status "Te behandelen"). Bijlagen gaan naar een map in Drive.
  * Een mail die al in Post of in Meldingen staat (zelfde Gmail-draad), wordt niet opnieuw opgehaald.
+ * Gezocht wordt alleen in mail die nog in de inbox staat of na de vorige controle binnenkwam
+ * (verwerkte mail wordt gearchiveerd); "volledig" zoekt alles met het label door.
  * Geeft {verwerkt, ids, fouten} terug.
  */
-function haalPostUitGmail_() {
+function haalPostUitGmail_(volledig) {
   const M = CONFIG.MELDINGEN;
   const lock = LockService.getDocumentLock();
   if (!lock.tryLock(30000)) return { verwerkt: 0, ids: [], fouten: ["Een andere verwerking is nog bezig."] };
@@ -92,13 +94,17 @@ function haalPostUitGmail_() {
     leesTabel_(POST.TAB).forEach(p => { if (p["Gmail-draad"]) bekend[p["Gmail-draad"]] = 1; });
     leesTabel_(CONFIG.TABBLADEN.MELDINGEN).forEach(m => { if (m["Gmail-draad"]) bekend[m["Gmail-draad"]] = 1; });
 
-    const zoekLabel = "label:" + labelZoekvorm_(label.getName());
+    const start0 = Date.now();
+    const zoekLabel = "label:" + labelZoekvorm_(label.getName()) +
+      (volledig ? "" : " {in:inbox " + gmailVanaf_("gmailStandPost", 0, false) + "}");
     const threads = [];
     for (let start = 0; start < 1000 && threads.length < 20; start += 100) {
       const pagina = GmailApp.search(zoekLabel, start, 100);
       pagina.forEach(t => { if (!bekend[t.getId()] && threads.length < 20) threads.push(t); });
       if (pagina.length < 100) break;
     }
+    // stand alleen opschuiven als alles meegenomen is (max. 20 per keer)
+    if (threads.length < 20) gmailStandBewaren_("gmailStandPost", start0);
     if (!threads.length) return resultaat;
     const index = huurdersIndex_();
 

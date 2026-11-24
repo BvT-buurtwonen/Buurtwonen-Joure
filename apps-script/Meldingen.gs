@@ -7,12 +7,17 @@
  * =======================================================================
  */
 
-function menuGmailOphalen() {
+function menuGmailOphalen() { gmailOphalenMenu_(false); }
+
+/** Zoekt eenmalig alles van de afgelopen 120 dagen opnieuw door (als er iets gemist lijkt). */
+function menuGmailVolledig() { gmailOphalenMenu_(true); }
+
+function gmailOphalenMenu_(volledig) {
   vereisBeheerder_();
   voerMigratiesUit_();
-  const r = haalMeldingenUitGmail_();
+  const r = haalMeldingenUitGmail_(volledig);
   let reacties = 0;
-  try { reacties = koppelAntwoorden_(); } catch (e) { r.fouten.push("• Antwoorden koppelen: " + e.message); }
+  try { reacties = koppelAntwoorden_(volledig); } catch (e) { r.fouten.push("• Antwoorden koppelen: " + e.message); }
   vernieuwOverzichtVeilig_();
   const ui = SpreadsheetApp.getUi();
   ui.alert("Gmail verwerkt",
@@ -31,8 +36,27 @@ function automatischGmailOphalen() {
 }
 
 /** Sinds 1.14.0 komt mail eerst in Post (Post.gs); daar kies je of het een klacht, sociaal of algemeen is. */
-function haalMeldingenUitGmail_() {
-  return haalPostUitGmail_();
+function haalMeldingenUitGmail_(volledig) {
+  return haalPostUitGmail_(volledig);
+}
+
+// ---------------------------------------------------------------- Alleen nieuwe mail doorzoeken
+
+const GMAIL_MARGE_DAGEN_ = 2;        // overlap met de vorige controle, zodat niets tussen wal en schip valt
+const GMAIL_EERSTE_KEER_DAGEN_ = 30; // als er nog geen vorige controle bekend is
+
+/**
+ * Zoekterm "after:…" vanaf de vorige geslaagde controle (min. een marge van 2 dagen).
+ * Zo zoekt Gmail niet elke keer maanden terug. Dubbel verwerken kan niet: wat al verwerkt is, wordt herkend.
+ */
+function gmailVanaf_(sleutel, volledigDagen, volledig) {
+  const vorige = volledig ? 0 : Number(PropertiesService.getDocumentProperties().getProperty(sleutel) || 0);
+  const vanaf = vorige ? vorige - GMAIL_MARGE_DAGEN_ * 864e5
+    : Date.now() - (volledig ? volledigDagen : GMAIL_EERSTE_KEER_DAGEN_) * 864e5;
+  return "after:" + Math.floor(vanaf / 1000);
+}
+function gmailStandBewaren_(sleutel, tijdstip) {
+  PropertiesService.getDocumentProperties().setProperty(sleutel, String(tijdstip));
 }
 
 /**

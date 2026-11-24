@@ -21,8 +21,11 @@ function doGet(e) {
   }
   // Geen template-verwerking: de pagina heeft geen scriptlets, en de template-engine kan tekens in het script verminken.
   return HtmlService.createHtmlOutputFromFile("DashboardPagina")
-    .setTitle("Buurtwonen Joure · Dashboard")
-    .addMetaTag("viewport", "width=device-width, initial-scale=1")
+    .setTitle("Ulohôf · Buurtwonen Joure")
+    .addMetaTag("viewport", "width=device-width, initial-scale=1, viewport-fit=cover")
+    .addMetaTag("mobile-web-app-capable", "yes")
+    .addMetaTag("apple-mobile-web-app-capable", "yes")
+    .addMetaTag("apple-mobile-web-app-title", "Ulohôf")
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
 }
 

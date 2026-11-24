@@ -2,6 +2,14 @@
 
 Gegenereerd uit `apps-script/Versie.gs` (VERSIEGESCHIEDENIS).
 
+## 1.15.0 – 2026-11-24
+
+- Telefoonweergave van het dashboard: menubalk onderin (Overzicht, Woningen, Meldingen, Post, Meer), grote velden en invulschermen over het hele scherm
+- Bewoners opzoeken: zoeken op naam, ook medehuurder, telefoonnummer, e-mail of huisnummer; belknop direct op elke woningkaart
+- Woningpaneel: knoppen 'Bellen' en 'Mailen' bij hoofd- en medehuurder
+- Ronde +-knop op de telefoon voor een nieuwe melding (bij een open woning staat die woning al ingevuld)
+- Dashboard op het beginscherm van de telefoon heet 'Ulohôf'
+
 ## 1.14.2 – 2026-11-24
 
 - Gmail ophalen is veel sneller: alleen mail sinds de vorige controle wordt doorzocht (met 2 dagen marge), niet meer elke keer maanden terug

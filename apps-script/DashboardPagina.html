@@ -157,6 +157,51 @@ tr.klik:hover td{background:#F7FAFD}
 .inc-voet{display:flex;justify-content:flex-end;gap:8px;margin-top:12px;align-items:center}
 .inc-voet .p{border:0;border-radius:6px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer;background:var(--blauw);color:#fff}.inc-voet .p:disabled{opacity:.55}
 .inc-msg{flex:1;font-size:12px}.inc-msg.fout{color:var(--rood)}.inc-msg.goed{color:#1E5E2A}
+/* ---------------------------------------------------------------- telefoon */
+.fab,.meerknop{display:none}
+.belknop{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;background:var(--groen-bg);color:var(--groen);font-size:17px;text-decoration:none!important;flex:none}
+.persoonacties{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+@media(max-width:700px){
+  body{font-size:15px}
+  header{padding:8px 12px;gap:10px;padding-top:max(8px,env(safe-area-inset-top))}
+  header .logo{padding:3px 4px}header .logo img{height:22px}
+  header h1{font-size:15px}header .sub{display:none}
+  header .acties{gap:6px}header .knop.licht{padding:8px 10px}header .tekst,#kSheet{display:none}
+  nav{position:fixed;top:auto;bottom:0;left:0;right:0;padding:0 0 env(safe-area-inset-bottom);border-top:1px solid var(--lijn);border-bottom:0;gap:0;z-index:30;box-shadow:0 -2px 10px rgba(16,24,40,.08)}
+  nav button{flex:1;padding:7px 2px 8px;font-size:11px;border-bottom:0;border-top:3px solid transparent;display:flex;flex-direction:column;align-items:center;gap:1px;position:relative}
+  nav button.actief{border-top-color:var(--blauw);border-bottom-color:transparent}
+  nav button:before{font-size:20px;line-height:1.2}
+  nav button[data-tab=overzicht]:before{content:"🏠"}nav button[data-tab=woningen]:before{content:"👥"}
+  nav button[data-tab=meldingen]:before{content:"🛠️"}nav button[data-tab=post]:before{content:"✉️"}
+  nav button[data-tab=sociaal]:before{content:"🤝"}nav button[data-tab=contracten]:before{content:"📄"}
+  nav button[data-tab=financieel]:before{content:"💶"}nav button[data-tab=logboek]:before{content:"🕘"}
+  nav .meerknop{display:flex}nav .meerknop:before{content:"☰"}
+  nav button[data-tab=overzicht]{order:1}nav button[data-tab=woningen]{order:2}nav button[data-tab=meldingen]{order:3}nav button[data-tab=post]{order:4}nav .meerknop{order:9}
+  nav .teller{position:absolute;top:2px;left:calc(50% + 6px);margin:0;padding:0 5px;font-size:10px}
+  nav button.extra{display:none}
+  nav.meer{flex-wrap:wrap}
+  nav.meer button.extra{display:flex;order:10;flex:1 1 50%;flex-direction:row;justify-content:center;gap:8px;padding:14px 4px;font-size:14px;border-top:1px solid var(--lijn)}
+  nav.meer button.extra:before{font-size:18px}
+  main{padding:12px 12px 140px}
+  .kpis{grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}.kpi{padding:10px 12px}.kpi .w{font-size:20px}.kpi .t{font-size:11px}
+  .kaart{padding:12px 14px;margin-bottom:12px}
+  .kaart.plattegrond{display:none}
+  .raster{gap:0}
+  .werkbalk{gap:6px}.zoek{min-width:0;width:100%;order:-1;font-size:16px;padding:11px 14px}
+  .chip{padding:7px 11px}
+  .woningen{grid-template-columns:1fr;gap:8px}
+  .wk{display:flex;align-items:center;gap:10px}.wk .wk-tekst{flex:1;min-width:0}
+  .bord{grid-template-columns:1fr}
+  .paneel{width:100%}.paneel .kop{padding:12px 14px;padding-top:max(12px,env(safe-area-inset-top))}.paneel .inh{padding:12px 14px 40px}
+  .dl{grid-template-columns:105px 1fr}
+  .paneel table.hm{display:block;overflow-x:auto;max-width:100%}
+  .venster{top:0;left:0;transform:none;width:100%;max-height:none;height:100%;border-radius:0}
+  .velden{grid-template-columns:1fr}.twee{grid-column:auto}
+  .veld input,.veld select,.veld textarea{font-size:16px;padding:10px 12px}
+  .voet{flex-wrap:wrap}.voet .knop{padding:11px 16px}
+  .fab{display:flex;position:fixed;right:16px;bottom:calc(76px + env(safe-area-inset-bottom));width:56px;height:56px;border-radius:50%;border:0;background:var(--blauw);color:#fff;font-size:30px;line-height:1;align-items:center;justify-content:center;box-shadow:0 6px 16px rgba(0,0,0,.25);z-index:29;cursor:pointer}
+  .toast{bottom:calc(80px + env(safe-area-inset-bottom))}
+}
 </style>
 </head>
 <body>
@@ -165,8 +210,8 @@ tr.klik:hover td{background:#F7FAFD}
   <div class="logo"><img id="logoImg" alt="Buurtwonen" src=""></div>
   <div><h1>Buurtwonen Joure · Ulohôf</h1><div class="sub" id="stand">–</div></div>
   <div class="acties">
-    <button class="knop licht" id="kGmail" title="Nieuwe mail (Gmail-label) naar Post halen en reacties van partijen koppelen">📥 Gmail ophalen</button>
-    <button class="knop licht" id="kVernieuw">↻ Vernieuwen</button>
+    <button class="knop licht" id="kGmail" title="Nieuwe mail (Gmail-label) naar Post halen en reacties van partijen koppelen">📥<span class="tekst"> Gmail ophalen</span></button>
+    <button class="knop licht" id="kVernieuw" title="Vernieuwen">↻<span class="tekst"> Vernieuwen</span></button>
     <a class="knop licht" id="kSheet" target="_blank">Open sheet</a>
   </div>
 </header>
@@ -175,10 +220,11 @@ tr.klik:hover td{background:#F7FAFD}
   <button data-tab="woningen">Woningen</button>
   <button data-tab="post">Post<span class="teller verborgen" id="tPost" style="background:#E67E22"></span></button>
   <button data-tab="meldingen">Meldingen<span class="teller verborgen" id="tOpen"></span></button>
-  <button data-tab="sociaal">Sociaal<span class="teller verborgen" id="tSoc" style="background:#8E44AD"></span></button>
-  <button data-tab="contracten">Huurders &amp; contracten</button>
-  <button data-tab="financieel">Financieel</button>
-  <button data-tab="logboek">Logboek</button>
+  <button data-tab="sociaal" class="extra">Sociaal<span class="teller verborgen" id="tSoc" style="background:#8E44AD"></span></button>
+  <button data-tab="contracten" class="extra">Huurders &amp; contracten</button>
+  <button data-tab="financieel" class="extra">Financieel</button>
+  <button data-tab="logboek" class="extra">Logboek</button>
+  <button class="meerknop" id="kMeer" type="button">Meer</button>
 </nav>
 <main>
   <section id="tab-overzicht"></section>
@@ -193,6 +239,7 @@ tr.klik:hover td{background:#F7FAFD}
 <div class="scherm" id="scherm"></div>
 <aside class="paneel" id="paneel"></aside>
 <div class="venster" id="venster"></div>
+<button class="fab" id="kFab" type="button" title="Nieuwe melding">+</button>
 <div class="toast" id="toast"></div>
 
 <script>

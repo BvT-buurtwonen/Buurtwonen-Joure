@@ -195,7 +195,7 @@ function dashboardPostAfhandelen(f) {
           const aan = String(p["E-mail"] || "").trim();
           if (!aan) throw new Error("van de afzender is geen e-mailadres bekend");
           mailBewoner_(aan, String(algemeen.mailOnderwerp || "").trim() || ("Re: " + p["Onderwerp"]), tekst, algemeen.mailModus === "versturen");
-          gemaild = (algemeen.mailModus === "versturen" ? "antwoord gemaild aan " : "concept-antwoord voor ") + aan;
+          gemaild = algemeen.mailModus === "versturen" ? "antwoord gemaild aan " + aan : "concept-antwoord voor " + aan + " in " + conceptPlek_();
         }
         const notitie = String(algemeen.notitie || "").trim();
         logRegel_("Notitie", woning, "", "", p["Post ID"] + " " + p["Onderwerp"] + (notitie ? ": " + notitie : "") + (gemaild ? " (" + gemaild + ")" : ""));

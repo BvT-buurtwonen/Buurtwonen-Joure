@@ -228,6 +228,11 @@ function antwoordAdressen_() {
   return a.join(",");
 }
 
+/** Waar een concept-mail terechtkomt (Google maakt concepten altijd in de mailbox van het account dat het script draait). */
+function conceptPlek_() {
+  return "Concepten van " + (uitvoerder_() || "het script-account");
+}
+
 function draaitAlsJoure_() {
   return uitvoerder_() === CONFIG.MELDINGEN.MAILBOX.toLowerCase();
 }

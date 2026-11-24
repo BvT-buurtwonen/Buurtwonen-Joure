@@ -128,7 +128,7 @@ function doorzettenMelding_(m, partijCode, versturen) {
   zetCel_(naam, rij, "Status", ST.DOORGEZET);
   zetCel_(naam, rij, "Doorgezet op", nu);
   zetCel_(naam, rij, "Opvolgen op", werkdagenNa_(nu, p.termijn));
-  const wat = (versturen ? "verstuurd naar " : "concept klaargezet voor ") + p.code + " (" + p.email + ")";
+  const wat = (versturen ? "verstuurd naar " : "concept klaargezet voor ") + p.code + " (" + p.email + ")" + (versturen ? "" : " in " + conceptPlek_());
   voegNotitieToe_(rij, m, wat);
   logRegel_("Doorgezet", m["Woning"], "", m["Melding ID"], wat);
   return wat;
@@ -508,7 +508,7 @@ function stuurBewonerBericht_(m, tekst, versturen) {
   const aan = bewonerAdres_(m);
   const onderwerp = "Uw melding " + m["Melding ID"] + " – Ulohôf " + m["Woning"] + (m["Titel"] ? " – " + m["Titel"] : "");
   mailBewoner_(aan, onderwerp, tekst, versturen);
-  const wat = (versturen ? "bewoner geïnformeerd (" : "concept voor bewoner klaargezet (") + aan + ")";
+  const wat = (versturen ? "bewoner geïnformeerd (" + aan + ")" : "concept voor bewoner klaargezet (" + aan + ") in " + conceptPlek_());
   voegNotitieToe_(m._rij, m, wat);
   logRegel_("Bewoner", m["Woning"], "", m["Melding ID"], wat);
   return wat;

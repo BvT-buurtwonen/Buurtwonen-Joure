@@ -420,13 +420,13 @@ function openMelding(id) {
             <div class="veld"><label>Onderwerp</label><select id="uSocOnd"><option value=""></option>${opties(soc().lijsten.onderwerpen, '')}</select></div>
             <div class="veld"><label>Opvolgen op</label><input id="uSocOpv" type="date"></div>
             <div class="veld vol"><label>Wat speelt er (voor het dossier) *</label><textarea id="uSocOms" placeholder="Kort en feitelijk, alleen het sociale deel van de mail"></textarea></div>
-            <div class="veld vol"><label>Antwoord aan de bewoner <span class="dim">(leeg = niet mailen; ${h && h['E-mail'] ? 'naar ' + esc(h['E-mail']) : 'adres uit de mail'}, vanuit joure@)</span></label>
+            <div class="veld vol"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="uSocAntw" style="width:auto"> antwoord aan de bewoner <span class="dim">(${h && h['E-mail'] ? 'naar ' + esc(h['E-mail']) : 'adres uit de mail'}, vanuit joure@)</span></label>
               <input id="uSocMailOnd" value="${esc('Uw bericht – Ulohôf ' + m['Woning'])}" style="margin-bottom:6px">
               <textarea id="uSocMail" style="min-height:150px">${esc(sociaalAanhef(h))}</textarea></div>
           </div>
           <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:4px">
-            <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="uSocModus" value="versturen" checked> direct mailen</label>
-            <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="uSocModus" value="concept"> als concept</label>
+            <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="uSocModus" value="concept" checked> als concept</label>
+            <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="uSocModus" value="versturen"> direct mailen</label>
             <span style="flex:1"></span>
             <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="uSocAlleen"> <b>geen klacht</b>: melding hierna verwijderen (mail blijft, label eraf)</label>
           </div>
@@ -476,9 +476,10 @@ function sociaalAanhef(h) {
 function socInvoer() {
   if (!$('#uSoc') || !$('#uSoc').checked) return null;
   const mail = $('#uSocMail').value.trim();
-  const leeg = mail.replace(/\s+/g, ' ') === sociaalAanhef(null).replace(/\s+/g, ' ') || !/\w/.test(mail.replace(/^Beste[^\n]*\n|Met vriendelijke groet[\s\S]*$/g, ''));
+  const modus = document.querySelector('input[name=uSocModus]:checked').value;
+  if ($('#uSocAntw').checked && modus === 'versturen' && !postTekstIngevuld(mail)) { toast('Schrijf eerst het antwoord aan de bewoner, of kies "als concept"', true); return false; }
   return { soort: $('#uSocSoort').value, onderwerp: $('#uSocOnd').value, opvolgenOp: $('#uSocOpv').value, omschrijving: $('#uSocOms').value.trim(),
-    mailOnderwerp: $('#uSocMailOnd').value.trim(), mailTekst: leeg ? '' : mail,
+    mailOnderwerp: $('#uSocMailOnd').value.trim(), mailTekst: $('#uSocAntw').checked ? mail : '',
     mailModus: document.querySelector('input[name=uSocModus]:checked').value, alleen: $('#uSocAlleen').checked };
 }
 function alleenSociaal(id) {
@@ -496,6 +497,7 @@ async function geenMelding(id, wijze) {
 }
 async function bewaarMelding(id) {
   const sc = socInvoer();
+  if (sc === false) return;
   if (sc && !sc.omschrijving) { toast('Vul bij het sociaal punt in wat er speelt', true); return; }
   if (sc && sc.alleen) {
     if (!confirm('Sociaal punt vastleggen' + (sc.mailTekst ? ', bewoner ' + (sc.mailModus === 'versturen' ? 'mailen' : 'concept-mail') : '') + ' en melding ' + id + ' verwijderen?')) return;
@@ -855,16 +857,18 @@ function postVenster(id) {
           <div class="veld"><label>Onderwerp</label><select id="pSoOnd"><option value=""></option>${opties(S.lijsten.onderwerpen, '')}</select></div>
           <div class="veld"><label>Opvolgen op</label><input id="pSoOpv" type="date"></div>
           <div class="veld vol"><label>Wat speelt er (voor het dossier) *</label><textarea id="pSoOms" placeholder="Kort en feitelijk"></textarea></div>
-          <div class="veld vol"><label>Antwoord aan de bewoner <span class="dim">(leeg laten = niet mailen)</span></label>
-            <input id="pSoMailOnd" value="${esc('Re: ' + (p['Onderwerp'] || ''))}" style="margin-bottom:6px"><textarea id="pSoMail" style="min-height:130px">${esc(postAanhef(h, p['Van']) + '\n\n' + POST_GROET)}</textarea></div></div>
-        <div style="display:flex;gap:14px"><label style="display:flex;gap:6px;align-items:center"><input type="radio" name="pSoM" value="versturen" checked style="width:auto"> direct mailen</label>
-          <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="pSoM" value="concept" style="width:auto"> als concept</label></div>`)}
+          <div class="veld vol"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="pSoAntw" style="width:auto" onchange="$('#pSoAntwBlok').style.display=this.checked?'block':'none'"> antwoord aan de bewoner</label></div></div>
+        <div id="pSoAntwBlok" style="display:none">
+          <input id="pSoMailOnd" value="${esc('Re: ' + (p['Onderwerp'] || ''))}" style="margin-bottom:6px;width:100%"><textarea id="pSoMail" style="min-height:130px;width:100%">${esc(postAanhef(h, p['Van']) + '\n\n' + POST_GROET)}</textarea>
+          <div style="display:flex;gap:14px"><label style="display:flex;gap:6px;align-items:center"><input type="radio" name="pSoM" value="concept" checked style="width:auto"> als concept (afmaken in Gmail)</label>
+          <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="pSoM" value="versturen" style="width:auto"> direct mailen</label></div></div>`)}
       ${sectie('Al', '📋', 'Algemeen', 'notitie in het logboek, eventueel met een antwoord aan de afzender', `<div class="velden">
           <div class="veld vol"><label>Notitie</label><textarea id="pAlNot" placeholder="bijv. ter info, afspraak gemaakt, doorgestuurd naar…"></textarea></div>
-          <div class="veld vol"><label>Antwoord aan ${esc(p['E-mail'] || 'de afzender')} <span class="dim">(leeg laten = niet mailen)</span></label>
-            <input id="pAlMailOnd" value="${esc('Re: ' + (p['Onderwerp'] || ''))}" style="margin-bottom:6px"><textarea id="pAlMail" style="min-height:110px">${esc(postAanhef(null, p['Van']) + '\n\n' + POST_GROET)}</textarea></div></div>
-        <div style="display:flex;gap:14px"><label style="display:flex;gap:6px;align-items:center"><input type="radio" name="pAlM" value="versturen" checked style="width:auto"> direct mailen</label>
-          <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="pAlM" value="concept" style="width:auto"> als concept</label></div>`)}
+          <div class="veld vol"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="pAlAntw" style="width:auto" onchange="$('#pAlAntwBlok').style.display=this.checked?'block':'none'"> antwoord aan ${esc(p['E-mail'] || 'de afzender')}</label></div></div>
+        <div id="pAlAntwBlok" style="display:none">
+          <input id="pAlMailOnd" value="${esc('Re: ' + (p['Onderwerp'] || ''))}" style="margin-bottom:6px;width:100%"><textarea id="pAlMail" style="min-height:110px;width:100%">${esc(postAanhef(null, p['Van']) + '\n\n' + POST_GROET)}</textarea>
+          <div style="display:flex;gap:14px"><label style="display:flex;gap:6px;align-items:center"><input type="radio" name="pAlM" value="concept" checked style="width:auto"> als concept (afmaken in Gmail)</label>
+          <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="pAlM" value="versturen" style="width:auto"> direct mailen</label></div></div>`)}
       <label style="display:flex;gap:6px;align-items:center;margin-top:12px;font-size:13px"><input type="checkbox" id="pWeg" style="width:auto"> mail daarna naar de prullenbak in Gmail</label>
       </div>
       <div class="voet"><button class="knop grijs" onclick="sluitAlles()">Annuleren</button><button class="knop grijs" onclick="postAfhandelen('${esc(id)}', true)">Geen actie</button><button class="knop" id="pOpslaan" onclick="postAfhandelen('${esc(id)}', false)">Afhandelen</button></div>`
@@ -891,17 +895,23 @@ async function postAfhandelen(id, geenActie) {
         f.klachten.push(k);
       }
     }
+    // Antwoord aangevinkt = altijd een mail: als concept mag de tekst nog leeg zijn (afmaken in Gmail), direct mailen niet
+    const antwoord = (vink, tekstId, modusNaam, wat) => {
+      if (!$(vink).checked) return { tekst: '', modus: '' };
+      const t = $(tekstId).value.trim(), modus = document.querySelector(`input[name=${modusNaam}]:checked`).value;
+      if (modus === 'versturen' && !postTekstIngevuld(t)) { toast('Schrijf eerst het antwoord ' + wat + ', of kies "als concept"', true); return null; }
+      return { tekst: t, modus: modus };
+    };
     if ($('#pASo').checked) {
-      const mailT = $('#pSoMail').value.trim();
+      const a = antwoord('#pSoAntw', '#pSoMail', 'pSoM', 'aan de bewoner'); if (!a) return;
       f.sociaal = { soort: $('#pSoSoort').value, onderwerp: $('#pSoOnd').value, opvolgenOp: $('#pSoOpv').value, omschrijving: $('#pSoOms').value.trim(),
-        mailOnderwerp: $('#pSoMailOnd').value.trim(), mailTekst: postTekstIngevuld(mailT) ? mailT : '', mailModus: document.querySelector('input[name=pSoM]:checked').value };
+        mailOnderwerp: $('#pSoMailOnd').value.trim(), mailTekst: a.tekst, mailModus: a.modus };
       if (!f.sociaal.omschrijving) { toast('Vul bij sociaal in wat er speelt', true); return; }
     }
     if ($('#pAAl').checked) {
-      const mailT = $('#pAlMail').value.trim();
-      f.algemeen = { notitie: $('#pAlNot').value.trim(), mailOnderwerp: $('#pAlMailOnd').value.trim(), mailTekst: postTekstIngevuld(mailT) ? mailT : '',
-        mailModus: document.querySelector('input[name=pAlM]:checked').value };
-      if (!f.algemeen.notitie && !f.algemeen.mailTekst) { toast('Vul bij algemeen een notitie of een antwoord in', true); return; }
+      const a = antwoord('#pAlAntw', '#pAlMail', 'pAlM', 'aan de afzender'); if (!a) return;
+      f.algemeen = { notitie: $('#pAlNot').value.trim(), mailOnderwerp: $('#pAlMailOnd').value.trim(), mailTekst: a.tekst, mailModus: a.modus };
+      if (!f.algemeen.notitie && !f.algemeen.mailTekst) { toast('Vul bij algemeen een notitie in of vink het antwoord aan', true); return; }
     }
     if (!f.klachten.length && !f.sociaal && !f.algemeen) { toast('Kies klacht, sociaal en/of algemeen — of klik op Geen actie', true); return; }
     if ((f.klachten.length || f.sociaal) && !f.woning) { toast('Kies eerst de woning', true); return; }

@@ -801,11 +801,11 @@ function tOvereenkomsten() {
       ${o['Document'] ? ` · <a href="${esc(o['Document'])}" target="_blank">document</a>` : ''}${o['Notitie'] ? '<br><i>' + esc(o['Notitie']) + '</i>' : ''}${o['Besluit'] ? '<br>✔ ' + esc(o['Besluit']) : ''}</small></span>
       <span style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">${badge(o['Status'])}
         <span style="display:flex;gap:6px">${o['Status'] === 'Offerte' ? `<button class="knop klein" onclick="offerteVenster('${esc(o['ID'])}')">✓ Beoordelen</button>`
-          : o['Status'] === 'Afgewezen' ? '' : `<button class="knop klein" onclick="kostenVenster('${esc(o['ID'])}')">+ Factuur</button>`}<button class="knop grijs klein" onclick="ovkVenster('${esc(o['ID'])}')">Wijzig</button></span></span></li>`;
+          : o['Status'] === 'Afgewezen' ? '' : `${o['Status'] === 'Opdracht gegeven' ? `<button class="knop grijs klein" title="Opdrachtbevestiging aan de leverancier mailen" onclick="opdrachtMailVenster('${esc(o['ID'])}')">✉ Bevestiging</button>` : ''}<button class="knop klein" onclick="kostenVenster('${esc(o['ID'])}')">+ Factuur</button>`}<button class="knop grijs klein" onclick="ovkVenster('${esc(o['ID'])}')">Wijzig</button></span></span></li>`;
   };
   $('#tab-overeenkomsten').innerHTML = `
     <div class="kpis">
-      <div class="kpi ${S.overeenkomsten.some(o => o['Status'] === 'Offerte') ? 'oranje' : ''}"><div class="l">Lopende overeenkomsten</div><div class="w">${actief.length}</div><div class="t">${S.overeenkomsten.filter(o => o['Status'] === 'Offerte').length} offerte(s) wachten op besluit</div></div>
+      <div class="kpi ${S.overeenkomsten.some(o => o['Status'] === 'Offerte') ? 'oranje' : ''}"><div class="l">Lopende overeenkomsten</div><div class="w">${actief.length}</div><div class="t">${(n => n ? n + ' offerte(s) wachten op besluit (filter Offerte)' : 'geen offertes open')(S.overeenkomsten.filter(o => o['Status'] === 'Offerte').length)}</div></div>
       <div class="kpi"><div class="l">Kosten volgens overeenkomsten</div><div class="w">${eur(jaarBedrag)}</div><div class="t">per jaar · ${eur(jaarBedrag / 12)} p/m</div></div>
       <div class="kpi oranje"><div class="l">Werkelijke kosten ${esc(jaar)}</div><div class="w">${eur(A.totaalWerkelijk)}</div><div class="t">waarvan ${eur(A.totaalDoorbelast)} door te belasten</div></div>
       <div class="kpi"><div class="l">Voorschotten ${esc(jaar)}</div><div class="w">${eur(A.totaalVoorschot)}</div><div class="t">servicekosten uit huurcontracten</div></div>
@@ -862,7 +862,7 @@ function ovkVenster(id) {
         <input id="oDoc" value="${v('Document')}" placeholder="https://drive.google.com/…" oninput="ovkDocLink()"></div>
       <div class="veld vol"><label>Notitie</label><textarea id="oNot" placeholder="bijv. glas 2× per jaar binnen, 4× buiten; sleutel via huismeester">${v('Notitie')}</textarea></div>
     </div></div>
-    <div class="voet"><span class="melding dim">Bedragen incl. btw. "Niet doorbelasten" = komt niet in de afrekening.</span><button class="knop grijs" onclick="sluitAlles()">Annuleren</button><button class="knop" id="oOpslaan" onclick="bewaarOvk('${o ? esc(o['ID']) : ''}')">Opslaan</button></div>`);
+    <div class="voet"><span class="melding dim">Bedragen incl. btw. "Niet doorbelasten" = komt niet in de afrekening.</span>${o ? `<button class="knop grijs" onclick="ovkVerwijderen('${esc(o['ID'])}')">🗑 Verwijderen</button>` : ''}<button class="knop grijs" onclick="sluitAlles()">Annuleren</button><button class="knop" id="oOpslaan" onclick="bewaarOvk('${o ? esc(o['ID']) : ''}')">Opslaan</button></div>`);
   if (!o) ovkOfferteHint();
 }
 /** Link "openen" bij het documentveld bijwerken. */
@@ -894,8 +894,77 @@ async function bewaarOvk(id) {
     verdeelsleutel: g('#oSleutel'), betaaldDoor: g('#oBetaald'), contactpersoon: g('#oCp'), telefoon: g('#oTel'), email: g('#oMail'), document: g('#oDoc'), notitie: g('#oNot') };
   if (!f.leverancier || !f.omschrijving) { toast('Vul leverancier en omschrijving in', true); return; }
   $('#oOpslaan').disabled = true; laden(true, 'Opslaan…');
-  try { D = await server('dashboardOvereenkomst', f); verwerk(); sluitAlles(); toast('Overeenkomst opgeslagen'); }
+  try {
+    D = await server('dashboardOvereenkomst', f); verwerk(); sluitAlles(); toast('Overeenkomst opgeslagen');
+    if (!id && f.status === 'Opdracht gegeven') {
+      const nieuw = skD().overeenkomsten.filter(o => o['Leverancier'] === f.leverancier).sort((a, b) => String(b['ID']).localeCompare(String(a['ID'])))[0];
+      if (nieuw) opdrachtMailVenster(nieuw['ID']);
+    }
+  }
   catch (e) { toast(e.message, true); $('#oOpslaan').disabled = false; } finally { laden(false); }
+}
+async function ovkVerwijderen(id) {
+  const o = skD().overeenkomsten.find(x => x['ID'] === id) || {};
+  if (!confirm('Overeenkomst ' + id + ' (' + (o['Leverancier'] || '') + ' – ' + (o['Omschrijving'] || '') + ') verwijderen?' +
+    (o['Document'] ? '\n\nDe offerte/het contract blijft in Drive staan; de link komt in het logboek.' : ''))) return;
+  laden(true, 'Verwijderen…');
+  try { D = await server('dashboardOvereenkomstVerwijderen', id); verwerk(); sluitAlles(); toast(id + ' verwijderd'); }
+  catch (e) { toast(e.message, true); } finally { laden(false); }
+}
+/* Getekende offerte als bijlage: lijst pdf's in de map van de leverancier, openen om te tekenen, vernieuwen na het tekenen. */
+const bijlageBlok = (id, voorvoegsel) => `<div style="margin-top:10px;padding:10px 12px;background:var(--vlak);border-radius:8px;font-size:13px">
+  <b>📎 Getekende offerte meesturen</b>
+  <div class="dim" style="margin:4px 0 8px">1. Open de offerte en zet je handtekening (in Drive: <i>Openen met → Adobe Acrobat</i>, of het pen-icoon ✍ in de Drive-viewer) en sla op.
+    2. Klik op ↻ en kies de getekende versie.</div>
+  <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><select id="${voorvoegsel}Bijlage" style="flex:1;min-width:220px" onchange="bijlageLink('${voorvoegsel}')"><option value="">laden…</option></select>
+    <a class="knop grijs klein" id="${voorvoegsel}BijlageOpen" target="_blank" href="#">📄 Openen om te tekenen</a>
+    <button class="knop grijs klein" type="button" onclick="laadBijlagen('${esc(id)}','${voorvoegsel}')">↻</button>
+    <a class="knop grijs klein" id="${voorvoegsel}BijlageMap" target="_blank" href="#" style="display:none">📁 map</a></div></div>`;
+async function laadBijlagen(id, vv) {
+  const sel = $('#' + vv + 'Bijlage'); if (!sel) return;
+  sel.innerHTML = '<option value="">laden…</option>';
+  try {
+    const r = await server('dashboardOvkBestanden', id);
+    sel.innerHTML = '<option value="">– geen bijlage –</option>' + r.bestanden.map((b, i) => `<option value="${esc(b.id)}" data-url="${esc(b.url)}" ${i === 0 ? 'selected' : ''}>${esc(b.naam)} · ${esc(b.gewijzigd)}</option>`).join('');
+    if (!r.bestanden.length) sel.innerHTML = '<option value="">geen pdf gevonden bij deze leverancier</option>';
+    const m = $('#' + vv + 'BijlageMap'); if (r.map) { m.href = r.map; m.style.display = ''; }
+    bijlageLink(vv);
+  } catch (e) { sel.innerHTML = '<option value="">kon pdf\'s niet ophalen</option>'; }
+}
+function bijlageLink(vv) {
+  const o = $('#' + vv + 'Bijlage').selectedOptions[0], a = $('#' + vv + 'BijlageOpen');
+  const u = o && o.dataset.url; a.href = u || '#'; a.style.display = u ? '' : 'none';
+}
+
+/** Opdrachtbevestiging mailen voor een overeenkomst (ook direct na het aanmaken van een nieuwe opdracht). */
+function opdrachtMailVenster(id) {
+  const o = skD().overeenkomsten.find(x => x['ID'] === id); if (!o) return;
+  const andere = skD().overeenkomsten.find(x => x['ID'] !== id && x['Status'] === 'Offerte' && String(x['Leverancier']).toLowerCase() === String(o['Leverancier']).toLowerCase());
+  openVenster(`<div class="kop"><h2>Opdrachtbevestiging – ${esc(o['Leverancier'])}</h2><button class="knop grijs klein" style="margin-left:auto" onclick="sluitAlles()">✕</button></div>
+    <div class="inh">
+      ${andere ? `<div style="background:#FFF8E1;border:1px solid #F2D27A;border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:13px">
+        Er staat nog een offerte van ${esc(o['Leverancier'])} open: <b>${esc(andere['ID'])}</b>. Is dat dezelfde opdracht, verwijder die dan (Wijzig → Verwijderen),
+        ${andere['Document'] ? `en neem de link naar de offerte over: <a href="${esc(andere['Document'])}" target="_blank">📄 offerte openen</a>.` : 'dan wacht er niets meer op een besluit.'}</div>` : ''}
+      <div class="velden">
+        <div class="veld vol"><label>Aan *</label><input id="mAan" value="${esc(o['E-mail'] || '')}" placeholder="e-mailadres leverancier"></div>
+        <div class="veld vol"><label>Onderwerp</label><input id="mOnd" value="${esc('Opdracht ' + String(o['Omschrijving'] || '').toLowerCase() + ' – Ulohôf Joure')}"></div>
+        <div class="veld vol"><label>Bericht</label><textarea id="mTekst" style="min-height:200px">${esc(offerteMailTekst(o, true))}</textarea></div>
+      </div>
+      ${bijlageBlok(id, 'm')}
+      <div style="display:flex;gap:14px;margin-top:8px;font-size:13px"><label style="display:flex;gap:6px;align-items:center"><input type="radio" name="mM" value="versturen" checked style="width:auto"> direct versturen</label>
+        <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="mM" value="concept" style="width:auto"> als concept (afmaken in Gmail)</label></div>
+      <div class="dim" style="margin-top:6px;font-size:12px">Verstuurd vanuit joure@buurtwonen.nl; antwoorden komen in joure@.</div></div>
+    <div class="voet"><button class="knop grijs" onclick="sluitAlles()">Niet nu</button><button class="knop" id="mOpslaan" onclick="verstuurOpdrachtMail('${esc(id)}')">Versturen</button></div>`);
+  document.querySelectorAll('input[name=mM]').forEach(r => r.onchange = () => { $('#mOpslaan').textContent = r.value === 'versturen' && r.checked ? 'Versturen' : 'Concept klaarzetten'; });
+  laadBijlagen(id, 'm');
+}
+async function verstuurOpdrachtMail(id) {
+  const f = { id: id, aan: $('#mAan').value.trim(), onderwerp: $('#mOnd').value.trim(), tekst: $('#mTekst').value, modus: document.querySelector('input[name=mM]:checked').value,
+    bijlageId: $('#mBijlage') ? $('#mBijlage').value : '' };
+  if (!f.aan) { toast('Vul het e-mailadres in', true); return; }
+  $('#mOpslaan').disabled = true; laden(true, f.modus === 'versturen' ? 'Versturen…' : 'Concept klaarzetten…');
+  try { const r = await server('dashboardOvereenkomstMail', f); D = r.gegevens; verwerk(); sluitAlles(); toast(r.tekst); }
+  catch (e) { toast(e.message, true); $('#mOpslaan').disabled = false; } finally { laden(false); }
 }
 const OFF_GROET = '\n\nMet vriendelijke groet,\n\nTeam Joure\nBuurtwonen · joure@buurtwonen.nl';
 function offerteMailTekst(o, ja) {
@@ -935,11 +1004,13 @@ function offerteVenster(id) {
           <input id="bMailNaar" value="${v('E-mail')}" placeholder="e-mailadres" style="margin-bottom:6px;width:100%">
           <input id="bMailOnd" value="${esc('Opdracht ' + String(o['Omschrijving'] || '').toLowerCase() + ' – Ulohôf Joure')}" style="margin-bottom:6px;width:100%">
           <textarea id="bMail" style="min-height:170px;width:100%">${esc(offerteMailTekst(o, true))}</textarea>
-          <div style="display:flex;gap:14px"><label style="display:flex;gap:6px;align-items:center"><input type="radio" name="bMM" value="concept" checked style="width:auto"> als concept (afmaken in Gmail)</label>
-          <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="bMM" value="versturen" style="width:auto"> direct mailen</label></div></div></div>
+          <div id="bBijlageDoos">${bijlageBlok(id, 'b')}</div>
+          <div style="display:flex;gap:14px"><label style="display:flex;gap:6px;align-items:center"><input type="radio" name="bMM" value="versturen" checked style="width:auto"> direct versturen</label>
+          <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="bMM" value="concept" style="width:auto"> als concept (afmaken in Gmail)</label></div></div></div>
     </div>
     <div class="voet"><button class="knop grijs" onclick="sluitAlles()">Annuleren</button><button class="knop" id="bOpslaan" onclick="bewaarOfferteBesluit('${esc(id)}')">Goedkeuren</button></div>`);
   $('#bMail').addEventListener('input', () => { $('#bMail').dataset.handmatig = '1'; });
+  laadBijlagen(id, 'b');
 }
 function offerteBesluitWissel() {
   const ja = document.querySelector('input[name=oBes]:checked').value === 'goedkeuren';
@@ -947,6 +1018,7 @@ function offerteBesluitWissel() {
   $('#oJaBlok').style.display = ja ? 'block' : 'none';
   $('#bOpslaan').textContent = ja ? 'Goedkeuren' : 'Afwijzen';
   if (!$('#bMail').dataset.handmatig) $('#bMail').value = offerteMailTekst(o, ja);
+  $('#bBijlageDoos').style.display = ja ? '' : 'none';
   $('#bMailOnd').value = (ja ? 'Opdracht ' : 'Uw offerte ') + String(o['Omschrijving'] || '').toLowerCase() + ' – Ulohôf Joure';
 }
 async function bewaarOfferteBesluit(id) {
@@ -955,7 +1027,8 @@ async function bewaarOfferteBesluit(id) {
     bedrag: g('#bBedrag'), frequentie: g('#bFreq'), keren: g('#bKeren'), opdrachtdatum: g('#bOpdr'), ingangsdatum: g('#bIn'), einddatum: g('#bEind'),
     opzegtermijn: g('#bOpzeg'), verdeelsleutel: g('#bSleutel'), mail: null };
   if ($('#bMailAan').checked) {
-    f.mail = { aan: g('#bMailNaar'), onderwerp: g('#bMailOnd'), tekst: $('#bMail').value, modus: document.querySelector('input[name=bMM]:checked').value };
+    f.mail = { aan: g('#bMailNaar'), onderwerp: g('#bMailOnd'), tekst: $('#bMail').value, modus: document.querySelector('input[name=bMM]:checked').value,
+      bijlageId: ja && $('#bBijlage') ? $('#bBijlage').value : '' };
     if (!f.mail.aan) { toast('Vul het e-mailadres van de leverancier in', true); return; }
   }
   if (ja && !f.bedrag && !confirm('Er is nog geen bedrag ingevuld. Toch goedkeuren?')) return;

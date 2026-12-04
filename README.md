@@ -12,16 +12,18 @@ woningen, huurders en contracten, meldingen naar DGV en MVGM, huurbetalingen, so
 |---|---|
 | `apps-script/` | Alle bestanden van het Apps Script-project, precies zoals ze in Google staan |
 | `bron/` | Bronbestanden van het dashboard: `dashboard_code.js` (het script), `dashboard_pagina.html` (de huls), `incasso_ui.js` (inleesscherm incassobestand, ook gebruikt in `IncassoDialoog.html` en `BetalingenPagina.html`) |
-| `tools/` | `bouw_dashboard.py` (bron → apps-script) en `maak_update.py` (apps-script → `.dat`-update) |
+| `tools/` | `bouw_dashboard.py` (bron → apps-script) en `controleer_namen.py` (dubbele namen tussen de .gs-bestanden) |
 | `beheer/` | De beheermap voor de pc: installeren, bijwerken, terugzetten, pictogrammen |
-| `CHANGELOG.md` | Alle versies, gegenereerd uit `apps-script/Versie.gs` |
+| `CHANGELOG.md` | Alle versies (Versie.gs bevat alleen de laatste vijf) |
 
 ## Een nieuwe versie maken
 
 1. Pas de code aan in `apps-script/` (of in `bron/` voor het dashboard en draai daarna `python3 tools/bouw_dashboard.py`).
-2. Verhoog `VERSIE` in `apps-script/Versie.gs` en zet bovenaan `VERSIEGESCHIEDENIS` een regel met dezelfde versie, de datum en de wijzigingen.
+2. Verhoog `VERSIE` in `apps-script/Versie.gs` en zet bovenaan `VERSIEGESCHIEDENIS` een regel met dezelfde versie, de datum en de wijzigingen
+   (houd daar de laatste vijf versies aan); zet dezelfde regels bovenaan `CHANGELOG.md`.
 3. Wijzigt er iets in de sheet (nieuw tabblad, kolom, gegevens)? Voeg een migratie toe in `MIGRATIES` (Versie.gs). Een migratie moet veilig opnieuw kunnen draaien.
-4. Maak de update: `python3 tools/maak_update.py apps-script uit` → `uit/BuurtwonenJoure-update-X.Y.Z.dat`.
+   Uitgevoerde migraties mogen bij een opschoning weg (er is maar één installatie); haal dan ook de functies weg die alleen door die migraties werden gebruikt.
+4. Controleer: `python3 tools/controleer_namen.py` (de workflow doet dit ook, vóór installeren).
 5. Commit en push naar `main` (of voeg de pull request samen). **Installeren gaat dan vanzelf**: elke wijziging in
    `apps-script/` op `main` start de workflow *Installeren in Google*. Herlaad daarna de sheet en het dashboard.
    Handmatig opnieuw installeren kan nog via de sheet (🏠 Buurtwonen Joure → **⬇️ Bijwerken vanuit GitHub…**)
@@ -29,7 +31,8 @@ woningen, huurders en contracten, meldingen naar DGV en MVGM, huurbetalingen, so
 
    De workflow `.github/workflows/installeren.yml` maakt een back-up van de huidige code (artifact bij de run),
    zet `apps-script/` met clasp in Google en werkt het dashboard bij. Migraties draaien bij het herladen van de sheet.
-   Reserve: de beheermap op de pc (haalt ook uit GitHub) of een `.dat`-bestand.
+   Terugzetten: start de workflow vanaf een oudere commit, of gebruik de back-up (artifact) van een eerdere run.
+   Reserve als GitHub Actions niet werkt: de beheermap op de pc (haalt de code ook uit GitHub).
 
 ### Eenmalige instellingen voor installeren via GitHub
 

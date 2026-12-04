@@ -38,8 +38,8 @@ function menuOnderdelen_(menu) {
     .addItem("🔎 Gmail volledig doorzoeken (120 dagen)", "menuGmailVolledig")
     .addItem("⏱️ Automatisch ophalen (elk kwartier) aan/uit", "wisselAutomatischOphalen")
     .addItem("⚡ Energierekeningen (Vandebron) ophalen", "menuEnergieOphalen");
-  if (typeof betalingenMenu_ === "function") menu.addSubMenu(betalingenMenu_());
-  if (typeof documentenMenu_ === "function") menu.addSubMenu(documentenMenu_(menu));
+  menu.addSubMenu(betalingenMenu_());
+  menu.addSubMenu(documentenMenu_(menu));
 }
 
 // ---------------------------------------------------------------- Tabbladen op kolomnaam
@@ -180,42 +180,6 @@ function datumTekst_(d, patroon) {
   return Utilities.formatDate(d, "Europe/Amsterdam", patroon || "dd-MM-yyyy HH:mm");
 }
 
-// ---------------------------------------------------------------- Formules (taalinstelling van de sheet)
-
-/**
- * Zet een formule die in Engelse notatie is geschreven (komma's). Geeft de sheet
- * #ERROR! (bijv. Nederlandse instelling met ; als scheidingsteken), dan wordt de
- * formule omgezet naar de lokale notatie en opnieuw gezet.
- */
-function zetFormule_(bereik, formule) {
-  bereik.setFormula(formule);
-  SpreadsheetApp.flush();
-  if (/^#ERROR!/.test(String(bereik.getDisplayValue()))) {
-    bereik.setFormula(naarLokaleFormule_(formule));
-  }
-  return bereik;
-}
-
-/**
- * Zet Engelse notatie om naar de lokale (komma-decimaal) notatie:
- * - komma direct binnen {} (kolomscheiding)  → backslash
- * - alle andere komma's (argumenten)          → puntkomma
- * Tekst tussen "" blijft ongewijzigd.
- */
-function naarLokaleFormule_(f) {
-  let uit = "", inTekst = false;
-  const stapel = [];
-  for (const c of f) {
-    if (c === '"') { inTekst = !inTekst; uit += c; continue; }
-    if (inTekst) { uit += c; continue; }
-    if (c === "{" || c === "(") stapel.push(c);
-    if (c === "}" || c === ")") stapel.pop();
-    if (c === ",") { uit += stapel[stapel.length - 1] === "{" ? "\\" : ";"; continue; }
-    uit += c;
-  }
-  return uit;
-}
-
 // ---------------------------------------------------------------- Account joure@buurtwonen.nl
 
 /** Het account waaronder het script nu draait (bij de web-app: wie hem heeft gepubliceerd). */
@@ -251,10 +215,4 @@ function vereisVerzendenAlsJoure_() {
   throw new Error("E-mails gaan alleen vanuit " + CONFIG.MELDINGEN.MAILBOX + ". Je werkt nu als " + (uitvoerder_() || "onbekend") +
     ". Stel in je eigen Gmail " + CONFIG.MELDINGEN.MAILBOX + " in als 'Verzenden als'-adres (Instellingen → Accounts → " +
     "E-mail verzenden als → Nog een e-mailadres toevoegen; de code komt binnen in de joure-mailbox). Er is niets verstuurd.");
-}
-
-function vereisMailboxJoure_() {
-  if (draaitAlsJoure_()) return;
-  throw new Error("Meldingen en reacties staan in de mailbox van " + CONFIG.MELDINGEN.MAILBOX + ". Je werkt nu als " + (uitvoerder_() || "onbekend") +
-    ". Gebruik de knop in het dashboard, of open de sheet als " + CONFIG.MELDINGEN.MAILBOX + ".");
 }

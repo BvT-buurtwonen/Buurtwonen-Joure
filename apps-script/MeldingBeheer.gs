@@ -139,9 +139,6 @@ function bewaarMeldingUpdate(u) {
 
 // ---------------------------------------------------------------- Tabblad Meldingen netjes houden
 
-
-// ---------------------------------------------------------------- Tabblad Meldingen netjes houden
-
 /** Nieuwste melding bovenaan (sorteert alleen de gevulde regels). */
 function sorteerMeldingen_() {
   const blad = blad_(CONFIG.TABBLADEN.MELDINGEN);
@@ -153,74 +150,6 @@ function sorteerMeldingen_() {
   const breedte = kop.indexOf("Doorlooptijd (dagen)") > 0 ? kop.indexOf("Doorlooptijd (dagen)") : kop.length;
   // Doorlooptijd staat als matrixformule in de kopregel; alleen de kolommen links ervan sorteren
   blad.getRange(CONFIG.KOPRIJ + 1, 1, laatste, breedte).sort([{ column: kop.indexOf("Datum") + 1, ascending: false }, { column: 1, ascending: false }]);
-}
-
-function kolomLetter_(blad, naam) {
-  const i = koppen_(blad).indexOf(naam);
-  if (i < 0) throw new Error("Kolom '" + naam + "' ontbreekt in " + blad.getName());
-  let n = i + 1, s = "";
-  while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); }
-  return s;
-}
-
-/** Eenmalige opschoning van het tabblad Meldingen (migratie 1.2.0). */
-function schoonMeldingenTabblad_() {
-  const blad = blad_(CONFIG.TABBLADEN.MELDINGEN);
-  const R = CONFIG.KOPRIJ;
-  let kop = koppen_(blad);
-
-  // 1. Kolom "Titel" na "Melder"
-  if (kop.indexOf("Titel") < 0) {
-    const na = kop.indexOf("Melder") + 1;
-    blad.insertColumnAfter(na);
-    blad.getRange(R, na + 1).setValue("Titel");
-    blad.setColumnWidth(na + 1, 260);
-    kop = koppen_(blad);
-    const iT = kop.indexOf("Titel"), iO = kop.indexOf("Omschrijving");
-    const n = blad.getLastRow() - R;
-    if (n > 0) {
-      const data = blad.getRange(R + 1, 1, n, kop.length).getValues();
-      const titels = data.map(r => {
-        if (!r[0]) return [""];
-        const oms = String(r[iO] || "");
-        const deel = oms.indexOf(" — ") > 0 ? oms.split(" — ")[0] : oms;
-        return [deel.replace(/^\s*((fwd?|doorst|re)\s*:\s*)+/i, "").trim().slice(0, 70)];
-      });
-      blad.getRange(R + 1, iT + 1, n, 1).setValues(titels);
-    }
-  }
-
-  // 2. Doorlooptijd als laatste kolom: kop als gewone tekst, één matrixformule in de eerste gegevensrij.
-  //    (Gesorteerd worden alleen de kolommen links ervan, dus de formule blijft staan.)
-  const kopFormules = blad.getRange(R, 1, 1, blad.getLastColumn()).getFormulas()[0];
-  let iD = koppen_(blad).indexOf("Doorlooptijd (dagen)");
-  if (iD < 0) iD = kopFormules.findIndex(f => /Doorlooptijd/.test(f));
-  if (iD >= 0) {
-    blad.getRange(R, iD + 1).setValue("Doorlooptijd (dagen)");
-    kop = koppen_(blad);
-    if (iD < kop.length - 1) {
-      const letter = kolomLetter_(blad, "Doorlooptijd (dagen)");
-      blad.moveColumns(blad.getRange(letter + ":" + letter), kop.length + 1);
-      kop = koppen_(blad);
-      iD = kop.indexOf("Doorlooptijd (dagen)");
-    }
-    const B = kolomLetter_(blad, "Datum"), K = kolomLetter_(blad, "Afgehandeld op"), r1 = R + 1;
-    blad.getRange(r1, iD + 1, blad.getMaxRows() - R, 1).clearContent().setNumberFormat("0");
-    zetFormule_(blad.getRange(r1, iD + 1), "=ARRAYFORMULA(IF(" + B + r1 + ":" + B + '="","",INT(IF(' + K + r1 + ":" + K + '<>"",' + K + r1 + ":" + K + ",TODAY())-" + B + r1 + ":" + B + ")))");
-  }
-
-  // 3. Lange teksten afkappen in de cel (volledige tekst in het venster), technische kolommen verbergen
-  ["Omschrijving", "Afhandeling & notities"].forEach(k => {
-    const i = koppen_(blad).indexOf(k);
-    if (i >= 0) blad.getRange(R + 1, i + 1, blad.getMaxRows() - R, 1).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP);
-  });
-  ["Bron", "Gmail-draad"].forEach(k => {
-    const i = koppen_(blad).indexOf(k);
-    if (i >= 0) blad.hideColumns(i + 1);
-  });
-  blad.setRowHeights(R + 1, Math.max(blad.getLastRow() - R, 1), 21);
-  blad.getRange(2, 1).setValue("Nieuwste bovenaan. Klik op een regel en kies 🏠 Buurtwonen Joure → Melding bijwerken… voor de volledige tekst, status en notities.");
-  sorteerMeldingen_();
 }
 
 // ---------------------------------------------------------------- Tabblad Meldingenoverzicht (door het script opgebouwd)
@@ -309,9 +238,4 @@ function vernieuwMeldingenoverzicht_() {
   sectie("Recent afgehandeld (laatste 10)", "#4E8A5A", afgehandeld.map(m => Object.assign({}, m, { "Opvolgen op": "" })), "Nog niets afgehandeld.");
   b.setFrozenRows(5);
   return b;
-}
-
-/** Oude naam (gebruikt door migraties van eerdere versies). */
-function bouwMeldingenoverzicht_() {
-  return vernieuwMeldingenoverzicht_();
 }

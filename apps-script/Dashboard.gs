@@ -45,10 +45,6 @@ function openDashboardLink() {
   ui.showModalDialog(html, "Dashboard");
 }
 
-function include_(naam) {
-  return HtmlService.createHtmlOutputFromFile(naam).getContent();
-}
-
 /** Zet Date-waarden om naar tekst (yyyy-MM-dd) zodat ze naar de browser kunnen. */
 function schoon_(o) {
   if (o instanceof Date) return Utilities.formatDate(o, "Europe/Amsterdam", "yyyy-MM-dd");

@@ -3,9 +3,15 @@
  * Bij elke nieuwe versie: VERSIE ophogen, regel bovenaan VERSIEGESCHIEDENIS,
  * en zo nodig een migratie (eenmalige aanpassing van tabbladen) toevoegen.
  */
-const VERSIE = "1.18.0";
+const VERSIE = "1.18.1";
 
 const VERSIEGESCHIEDENIS = [
+  {
+    versie: "1.18.1", datum: "2026-12-04",
+    wijzigingen: [
+      "Dashboard en sheet startten niet ('MAANDEN_NL_ has already been declared'): dubbele naam in Energie.gs hernoemd; nieuwe controle tools/controleer_namen.py voorkomt dit voortaan"
+    ]
+  },
   {
     versie: "1.18.0", datum: "2026-12-04",
     wijzigingen: [

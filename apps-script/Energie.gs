@@ -134,7 +134,7 @@ function pdfTekst_(bestand) {
 
 // ---------------------------------------------------------------- Factuur lezen
 
-const MAANDEN_NL_ = { jan: 0, feb: 1, mrt: 2, maa: 2, apr: 3, mei: 4, jun: 5, jul: 6, aug: 7, sep: 8, okt: 9, nov: 10, dec: 11 };
+const MAANDEN_ENERGIE_ = { jan: 0, feb: 1, mrt: 2, maa: 2, apr: 3, mei: 4, jun: 5, jul: 6, aug: 7, sep: 8, okt: 9, nov: 10, dec: 11 };
 
 /** Datum uit "12-03-2026", "12/03/2026", "12 maart 2026" of "12 mrt 2026". */
 function nlDatum_(s) {
@@ -143,7 +143,7 @@ function nlDatum_(s) {
   let m = s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})$/);
   if (m) return new Date(Number(m[3].length === 2 ? "20" + m[3] : m[3]), Number(m[2]) - 1, Number(m[1]), 12);
   m = s.match(/^(\d{1,2})\s+([a-z]{3})[a-z]*\.?\s+(\d{4})$/);
-  if (m && MAANDEN_NL_[m[2]] !== undefined) return new Date(Number(m[3]), MAANDEN_NL_[m[2]], Number(m[1]), 12);
+  if (m && MAANDEN_ENERGIE_[m[2]] !== undefined) return new Date(Number(m[3]), MAANDEN_ENERGIE_[m[2]], Number(m[1]), 12);
   return null;
 }
 

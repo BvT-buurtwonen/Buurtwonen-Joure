@@ -2,6 +2,13 @@
 
 Gegenereerd uit `apps-script/Versie.gs` (VERSIEGESCHIEDENIS).
 
+## 1.19.1 – 2026-12-04
+
+- Energie: een vastgelegde rekening kan nu worden gewijzigd (knop Wijzig in de lijst en in het woningpaneel), bijv. van woning naar nr. 9; de EAN gaat mee
+- Energie: het postadres van Buurtwonen (Ulohof 9) wordt niet meer als bouwnummer gezien; alleen het leverings-/aansluitadres telt. Staan er EAN's van meerdere woningen in één pdf, dan wordt er niet geraden
+- Energie: contracten (zoals 'Dynamisch contract') worden herkend; zonder bedrag wordt nr. 9 of lift + entree alleen vastgelegd, niet geboekt
+- Opdrachtbevestiging en offertebesluit: het e-mailadres kies je uit een keuzelijst met bekende contactpersonen van de leverancier (overeenkomsten, de offerte-mail in Post, partijen, contactpersonen) of 'Ander adres…'; de aanhef past zich aan
+
 ## 1.19.0 – 2026-12-04
 
 - Opdrachtbevestiging: knop '✉ Bevestiging' bij een opdracht, en direct na het aanmaken van een nieuwe opdracht; standaard direct versturen (concept kan ook)

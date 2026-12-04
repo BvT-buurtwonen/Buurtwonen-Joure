@@ -936,6 +936,37 @@ function bijlageLink(vv) {
   const u = o && o.dataset.url; a.href = u || '#'; a.style.display = u ? '' : 'none';
 }
 
+/**
+ * Bekende contactpersonen van een leverancier: de overeenkomst zelf, andere overeenkomsten van dezelfde leverancier,
+ * berichten in Post (afzender van de offerte-mail), partijen en contactpersonen met die organisatie.
+ */
+function leverancierContacten(o) {
+  const n = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  const lev = n(o['Leverancier']), uit = [], gezien = {};
+  const voeg = (naam, email, bron) => { email = String(email || '').trim(); if (!/@/.test(email) || gezien[email.toLowerCase()]) return; gezien[email.toLowerCase()] = 1; uit.push({ naam: String(naam || '').trim(), email: email, bron: bron }); };
+  const past = t => lev && n(t).includes(lev);
+  voeg(o['Contactpersoon'], o['E-mail'], 'deze overeenkomst');
+  skD().overeenkomsten.filter(x => x['ID'] !== o['ID'] && n(x['Leverancier']) === lev).forEach(x => voeg(x['Contactpersoon'], x['E-mail'], x['ID']));
+  postAlle().filter(p => past(p['Onderwerp'] + ' ' + p['Van'] + ' ' + p['E-mail'] + ' ' + String(p['Tekst'] || '').slice(0, 300)))
+    .forEach(p => voeg(p['Van'], p['E-mail'], 'mail ' + p['Post ID']));
+  (D.partijen || []).filter(p => past(p.organisatie + ' ' + p.code)).forEach(p => voeg(p.contact, p.email, 'partij ' + p.code));
+  ((D.sociaal || {}).contacten || []).filter(c => past(c['Organisatie'])).forEach(c => voeg(c['Naam'], c['E-mail'], 'contactpersoon'));
+  return uit;
+}
+/** Keuzelijst met contactpersonen + "ander adres"; vult het verborgen adresveld en de aanhef. */
+function contactKeuze(vv, o, tekstId) {
+  const l = leverancierContacten(o);
+  return `<select id="${vv}Keuze" onchange="contactGekozen('${vv}','${tekstId}')">${l.map(c => `<option value="${esc(c.email)}" data-naam="${esc(c.naam)}">${esc(c.naam ? c.naam + ' – ' : '')}${esc(c.email)} (${esc(c.bron)})</option>`).join('')}
+    <option value="">${l.length ? 'Ander adres…' : 'Geen contact bekend – vul een adres in'}</option></select>
+    <input id="${vv}Aan" value="${esc(l.length ? l[0].email : '')}" placeholder="e-mailadres leverancier" style="margin-top:6px;${l.length ? 'display:none' : ''}">`;
+}
+function contactGekozen(vv, tekstId) {
+  const sel = $('#' + vv + 'Keuze'), opt = sel.selectedOptions[0], inp = $('#' + vv + 'Aan');
+  inp.style.display = sel.value ? 'none' : ''; inp.value = sel.value; if (!sel.value) inp.focus();
+  const t = $('#' + tekstId), voornaam = opt && opt.dataset.naam ? opt.dataset.naam.split(/\s+/)[0] : '';
+  if (t && !t.dataset.handmatig) t.value = t.value.replace(/^Beste [^,\n]*,/, 'Beste ' + (voornaam || 'heer/mevrouw') + ',');
+}
+
 /** Opdrachtbevestiging mailen voor een overeenkomst (ook direct na het aanmaken van een nieuwe opdracht). */
 function opdrachtMailVenster(id) {
   const o = skD().overeenkomsten.find(x => x['ID'] === id); if (!o) return;
@@ -946,7 +977,7 @@ function opdrachtMailVenster(id) {
         Er staat nog een offerte van ${esc(o['Leverancier'])} open: <b>${esc(andere['ID'])}</b>. Is dat dezelfde opdracht, verwijder die dan (Wijzig → Verwijderen),
         ${andere['Document'] ? `en neem de link naar de offerte over: <a href="${esc(andere['Document'])}" target="_blank">📄 offerte openen</a>.` : 'dan wacht er niets meer op een besluit.'}</div>` : ''}
       <div class="velden">
-        <div class="veld vol"><label>Aan *</label><input id="mAan" value="${esc(o['E-mail'] || '')}" placeholder="e-mailadres leverancier"></div>
+        <div class="veld vol"><label>Aan *</label>${contactKeuze('m', o, 'mTekst')}</div>
         <div class="veld vol"><label>Onderwerp</label><input id="mOnd" value="${esc('Opdracht ' + String(o['Omschrijving'] || '').toLowerCase() + ' – Ulohôf Joure')}"></div>
         <div class="veld vol"><label>Bericht</label><textarea id="mTekst" style="min-height:200px">${esc(offerteMailTekst(o, true))}</textarea></div>
       </div>
@@ -956,10 +987,13 @@ function opdrachtMailVenster(id) {
       <div class="dim" style="margin-top:6px;font-size:12px">Verstuurd vanuit joure@buurtwonen.nl; antwoorden komen in joure@.</div></div>
     <div class="voet"><button class="knop grijs" onclick="sluitAlles()">Niet nu</button><button class="knop" id="mOpslaan" onclick="verstuurOpdrachtMail('${esc(id)}')">Versturen</button></div>`);
   document.querySelectorAll('input[name=mM]').forEach(r => r.onchange = () => { $('#mOpslaan').textContent = r.value === 'versturen' && r.checked ? 'Versturen' : 'Concept klaarzetten'; });
+  $('#mTekst').addEventListener('input', () => { $('#mTekst').dataset.handmatig = '1'; });
+  contactGekozen('m', 'mTekst');
   laadBijlagen(id, 'm');
 }
 async function verstuurOpdrachtMail(id) {
-  const f = { id: id, aan: $('#mAan').value.trim(), onderwerp: $('#mOnd').value.trim(), tekst: $('#mTekst').value, modus: document.querySelector('input[name=mM]:checked').value,
+  const keuze = $('#mKeuze').selectedOptions[0];
+  const f = { id: id, aan: $('#mAan').value.trim(), naam: keuze && keuze.value ? keuze.dataset.naam : '', onderwerp: $('#mOnd').value.trim(), tekst: $('#mTekst').value, modus: document.querySelector('input[name=mM]:checked').value,
     bijlageId: $('#mBijlage') ? $('#mBijlage').value : '' };
   if (!f.aan) { toast('Vul het e-mailadres in', true); return; }
   $('#mOpslaan').disabled = true; laden(true, f.modus === 'versturen' ? 'Versturen…' : 'Concept klaarzetten…');
@@ -999,9 +1033,9 @@ function offerteVenster(id) {
         <div class="veld"><label>Akkoord van</label><input id="bAkkoord" placeholder="naam (als iemand anders akkoord gaf)"></div>
         <div class="veld twee"><label>Toelichting</label><input id="bNot" placeholder="bijv. prijs vergeleken met …"></div></div>
       <div style="margin-top:12px;padding:10px 12px;background:var(--vlak);border-radius:8px;font-size:13px">
-        <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="bMailAan" style="width:auto" ${o['E-mail'] ? 'checked' : ''} onchange="$('#bMailBlok').style.display=this.checked?'block':'none'"> <b>Bericht aan de leverancier</b></label>
-        <div id="bMailBlok" style="display:${o['E-mail'] ? 'block' : 'none'};margin-top:8px">
-          <input id="bMailNaar" value="${v('E-mail')}" placeholder="e-mailadres" style="margin-bottom:6px;width:100%">
+        <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="bMailAan" style="width:auto" ${leverancierContacten(o).length ? 'checked' : ''} onchange="$('#bMailBlok').style.display=this.checked?'block':'none'"> <b>Bericht aan de leverancier</b></label>
+        <div id="bMailBlok" style="display:${leverancierContacten(o).length ? 'block' : 'none'};margin-top:8px">
+          <div style="margin-bottom:6px">${contactKeuze('b', o, 'bMail')}</div>
           <input id="bMailOnd" value="${esc('Opdracht ' + String(o['Omschrijving'] || '').toLowerCase() + ' – Ulohôf Joure')}" style="margin-bottom:6px;width:100%">
           <textarea id="bMail" style="min-height:170px;width:100%">${esc(offerteMailTekst(o, true))}</textarea>
           <div id="bBijlageDoos">${bijlageBlok(id, 'b')}</div>
@@ -1010,6 +1044,7 @@ function offerteVenster(id) {
     </div>
     <div class="voet"><button class="knop grijs" onclick="sluitAlles()">Annuleren</button><button class="knop" id="bOpslaan" onclick="bewaarOfferteBesluit('${esc(id)}')">Goedkeuren</button></div>`);
   $('#bMail').addEventListener('input', () => { $('#bMail').dataset.handmatig = '1'; });
+  contactGekozen('b', 'bMail');
   laadBijlagen(id, 'b');
 }
 function offerteBesluitWissel() {
@@ -1027,7 +1062,7 @@ async function bewaarOfferteBesluit(id) {
     bedrag: g('#bBedrag'), frequentie: g('#bFreq'), keren: g('#bKeren'), opdrachtdatum: g('#bOpdr'), ingangsdatum: g('#bIn'), einddatum: g('#bEind'),
     opzegtermijn: g('#bOpzeg'), verdeelsleutel: g('#bSleutel'), mail: null };
   if ($('#bMailAan').checked) {
-    f.mail = { aan: g('#bMailNaar'), onderwerp: g('#bMailOnd'), tekst: $('#bMail').value, modus: document.querySelector('input[name=bMM]:checked').value,
+    f.mail = { aan: g('#bAan'), onderwerp: g('#bMailOnd'), tekst: $('#bMail').value, modus: document.querySelector('input[name=bMM]:checked').value,
       bijlageId: ja && $('#bBijlage') ? $('#bBijlage').value : '' };
     if (!f.mail.aan) { toast('Vul het e-mailadres van de leverancier in', true); return; }
   }
@@ -1097,7 +1132,8 @@ function energieKaart() {
         <td class="nw">${r['Woning'] ? '<b>Ulohôf ' + esc(r['Woning']) + '</b><br>' : ''}<span class="dim">${esc(r['EAN'])}</span></td><td>${esc(r['Soort'])}</td>
         <td class="nw">${enPeriode(r)}</td><td class="num">${esc(r['Verbruik (kWh)'])}</td><td class="num nw">${eur2(r['Bedrag (incl. btw)'])}</td>
         <td><span class="badge ${({ 'Te controleren': 'b-Nieuw', 'Geboekt': 'b-Afgehandeld', 'Geregistreerd': 'b-In', 'Genegeerd': 'b-Afgewezen' })[r['Status']] || ''}">${esc(r['Status'])}</span>${r['Servicekosten ID'] ? '<br><span class="dim">' + esc(r['Servicekosten ID']) + '</span>' : ''}${r['Opmerking'] ? '<br><small class="dim">' + esc(r['Opmerking']) + '</small>' : ''}</td>
-        <td class="nw">${r['Document'] ? `<a class="knop grijs klein" href="${esc(r['Document'])}" target="_blank">pdf</a> ` : ''}${r['Status'] === 'Te controleren' ? `<button class="knop klein" onclick="energieVenster('${esc(r['ID'])}')">Controleren</button>` : ''}</td></tr>`).join('')
+        <td class="nw">${r['Document'] ? `<a class="knop grijs klein" href="${esc(r['Document'])}" target="_blank">pdf</a> ` : ''}${r['Status'] === 'Te controleren' ? `<button class="knop klein" onclick="energieVenster('${esc(r['ID'])}')">Controleren</button>`
+          : r['Status'] !== 'Geboekt' ? `<button class="knop grijs klein" onclick="energieVenster('${esc(r['ID'])}')">Wijzig</button>` : ''}</td></tr>`).join('')
         || '<tr><td colspan="9" class="leeg">' + (E.regels.length ? 'Niets in deze selectie' : 'Nog geen energierekeningen. Klik op "Vandebron-facturen ophalen".') + '</td></tr>'}
     </tbody></table></div></div>`;
 }
@@ -1117,7 +1153,7 @@ function energieVenster(id) {
   const v = k => esc(r[k] == null ? '' : r[k]);
   const wo = '<option value="">– geen woning (algemeen) –</option>' + D.woningen.filter(w => Number.isInteger(Number(w['Nr'])))
     .map(w => `<option value="${esc(w['Nr'])}" ${String(w['Nr']) === String(r['Woning']) ? 'selected' : ''}>Ulohôf ${esc(w['Nr'])}${w['Functie'] !== 'Wonen' ? ' (gemeenschappelijke ruimte)' : ''}</option>`).join('');
-  openVenster(`<div class="kop"><h2>Energierekening ${esc(id)} controleren</h2><button class="knop grijs klein" style="margin-left:auto" onclick="sluitAlles()">✕</button></div>
+  openVenster(`<div class="kop"><h2>Energierekening ${esc(id)} ${r['Status'] === 'Te controleren' ? 'controleren' : 'wijzigen'}</h2><button class="knop grijs klein" style="margin-left:auto" onclick="sluitAlles()">✕</button></div>
     <div class="inh">
       <div class="inc-uitleg">Gegevens zijn automatisch uit de pdf gelezen — controleer ze met de factuur. ${r['Document'] ? `<a href="${esc(r['Document'])}" target="_blank">📄 Factuur openen</a>` : ''}${r['Opmerking'] ? '<br><b>Let op:</b> ' + esc(r['Opmerking']) : ''}</div>
       <div class="velden">
@@ -1134,7 +1170,7 @@ function energieVenster(id) {
       </div>
       <div class="dim" id="eUitleg" style="margin-top:8px"></div></div>
     <div class="voet"><button class="knop grijs" onclick="sluitAlles()">Annuleren</button><button class="knop grijs" onclick="bewaarEnergie('${esc(id)}', true)">Negeren</button><button class="knop" id="eOpslaan" onclick="bewaarEnergie('${esc(id)}', false)">Verwerken</button></div>`);
-  $('#eSoort').addEventListener('change', energieUitleg); energieUitleg();
+  $('#eSoort').addEventListener('change', energieUitleg); $('#eBedrag').addEventListener('input', energieUitleg); energieUitleg();
 }
 function energieEanWissel() {
   const e = $('#eEan').value.replace(/\D/g, ''), w = D.woningen.find(x => String(x['EAN-code'] || '').replace(/\D/g, '') === e);
@@ -1142,21 +1178,28 @@ function energieEanWissel() {
 }
 function energieWoningWissel() {
   const nr = $('#eWon').value, S = enD().soorten;
+  // EAN meenemen als die nu bij een andere woning hoort
+  const eanVan = w => String((w || {})['EAN-code'] || '').replace(/\D/g, '');
+  const huidig = $('#eEan').value.replace(/\D/g, ''), w = D.woningen.find(x => String(x['Nr']) === nr);
+  if (w && eanVan(w) && D.woningen.some(x => eanVan(x) === huidig && String(x['Nr']) !== nr)) $('#eEan').value = eanVan(w);
+  if (!nr && D.woningen.some(x => eanVan(x) === huidig)) $('#eEan').value = '';
   $('#eSoort').value = !nr ? S[1] : (D.woningen.find(w => String(w['Nr']) === nr) || {})['Functie'] !== 'Wonen' ? S[0] : S[2];
   energieUitleg();
 }
 function energieUitleg() {
   const s = $('#eSoort').value, S = enD().soorten;
-  $('#eUitleg').textContent = s === S[0] || s === S[1] ? 'Verwerken = boeken als servicekosten (' + (s === S[0] ? 'Gemeenschappelijke ruimte' : 'Energie algemene ruimten') + ', gelijk per woning doorbelast).'
-    : s === S[2] ? 'Verwerken = vastleggen bij de woning (leegstand), geen verdere actie.' : 'Verwerken = alleen vastleggen.';
-  $('#eOpslaan').textContent = s === S[0] || s === S[1] ? 'Boeken als servicekosten' : 'Vastleggen';
+  const boek = (s === S[0] || s === S[1]) && $('#eBedrag').value.trim() !== '';
+  $('#eUitleg').textContent = boek ? 'Verwerken = boeken als servicekosten (' + (s === S[0] ? 'Gemeenschappelijke ruimte' : 'Energie algemene ruimten') + ', gelijk per woning doorbelast).'
+    : s === S[0] || s === S[1] ? 'Geen bedrag (bijv. een contract): alleen vastleggen, niets boeken.'
+    : s === S[2] ? 'Verwerken = vastleggen bij de woning (historie), geen verdere actie.' : 'Verwerken = alleen vastleggen.';
+  $('#eOpslaan').textContent = boek ? 'Boeken als servicekosten' : 'Vastleggen';
 }
 async function bewaarEnergie(id, negeren) {
   const g = s => $(s).value.trim();
   const f = { id: id, factuurdatum: g('#eDat'), factuurnummer: g('#eNr'), bedrag: g('#eBedrag'), ean: g('#eEan').replace(/\D/g, ''), woning: g('#eWon'),
     soort: g('#eSoort'), periodeVan: g('#eVan'), periodeTot: g('#eTot'), kwh: g('#eKwh'), opmerking: g('#eOpm'), negeren: !!negeren };
   const S = enD().soorten;
-  if (!negeren && (f.soort === S[0] || f.soort === S[1]) && (!f.bedrag || !f.factuurdatum)) { toast('Vul factuurdatum en bedrag in', true); return; }
+  if (!negeren && (f.soort === S[0] || f.soort === S[1]) && f.bedrag && !f.factuurdatum) { toast('Vul de factuurdatum in', true); return; }
   if (negeren && !confirm('Rekening ' + id + ' negeren (niet boeken)?')) return;
   laden(true, 'Verwerken…');
   try { const r = await server('dashboardEnergieVerwerken', f); D = r.gegevens; verwerk(); sluitAlles(); toast(r.tekst); }
@@ -1166,9 +1209,9 @@ function energieBlokWoning(nr) {
   const l = enD().regels.filter(r => String(r['Woning']) === String(nr) && r['Status'] !== 'Genegeerd')
     .sort((a, b) => String(b['Factuurdatum']).localeCompare(String(a['Factuurdatum'])));
   if (!l.length) return '';
-  return `<h3>Energierekeningen (${l.length})</h3><ul class="lijst">${l.map(r => `<li><span class="tx"><b>${eur2(r['Bedrag (incl. btw)'])}</b> · ${esc(r['Soort'])}
+  return `<h3>Energierekeningen (${l.length})</h3><ul class="lijst">${l.map(r => `<li><span class="tx"><b>${r['Bedrag (incl. btw)'] !== '' && r['Bedrag (incl. btw)'] != null ? eur2(r['Bedrag (incl. btw)']) : /contract/i.test(r['Opmerking'] || '') ? 'Contract' : 'Document'}</b> · ${esc(r['Soort'])}
     <small>${esc(r['ID'])} · factuur ${esc(r['Factuurnummer'])} van ${dat(r['Factuurdatum'])}${enPeriode(r) ? ' · ' + enPeriode(r) : ''}${r['Verbruik (kWh)'] ? ' · ' + esc(r['Verbruik (kWh)']) + ' kWh' : ''}</small></span>
-    ${r['Document'] ? `<a class="knop grijs klein" href="${esc(r['Document'])}" target="_blank">pdf</a>` : ''}</li>`).join('')}</ul>`;
+    <span style="display:flex;gap:6px">${r['Document'] ? `<a class="knop grijs klein" href="${esc(r['Document'])}" target="_blank">pdf</a>` : ''}${r['Status'] !== 'Geboekt' ? `<button class="knop grijs klein" onclick="energieVenster('${esc(r['ID'])}')">Wijzig</button>` : ''}</span></li>`).join('')}</ul>`;
 }
 
 /* ================================================================ POST (sinds 1.14.0) */

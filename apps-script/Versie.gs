@@ -3,9 +3,18 @@
  * Bij elke nieuwe versie: VERSIE ophogen, regel bovenaan VERSIEGESCHIEDENIS,
  * en zo nodig een migratie (eenmalige aanpassing van tabbladen) toevoegen.
  */
-const VERSIE = "1.17.0";
+const VERSIE = "1.18.0";
 
 const VERSIEGESCHIEDENIS = [
+  {
+    versie: "1.18.0", datum: "2026-12-04",
+    wijzigingen: [
+      "Energierekeningen (Vandebron): knop 'Vandebron-facturen ophalen' (Overeenkomsten) en menu-onderdeel – zet het label 'projecten/001 Joure/Energie', bewaart de pdf's in Drive (04 Financieel/Energie) en leest factuurnummer, datum, EAN, periode, verbruik en bedrag",
+      "EAN wordt gekoppeld aan het bouwnummer (kolom EAN-code in Woningen): nr. 9 = gemeenschappelijke ruimte, een EAN die bij geen woning hoort = lift + entree, overige = leegstand woning",
+      "Na controle: nr. 9 en lift + entree worden geboekt als servicekosten (gelijk per woning doorbelast); leegstandsrekeningen worden alleen per bouwnummer vastgelegd en staan in het woningpaneel",
+      "Nieuw tabblad Energie in de sheet"
+    ]
+  },
   {
     versie: "1.17.0", datum: "2026-12-04",
     wijzigingen: [
@@ -450,6 +459,10 @@ const MIGRATIES = {
 
   "1.9.1": function () {
     herclassificeerBijlagen_();
+  },
+
+  "1.18.0": function () {
+    energieMigratie_();
   },
 
   "1.17.0": function () {

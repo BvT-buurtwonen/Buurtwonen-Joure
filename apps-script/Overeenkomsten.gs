@@ -189,32 +189,36 @@ function dashboardOfferteBesluit(f) {
 /** Kosten (factuur) boeken. f = {datum, overeenkomstId?, kostenpost, leverancier, omschrijving, bedrag, verdeelsleutel, factuurnummer, document} */
 function dashboardKostenregel(f) {
   vereisBeheerder_(); voerMigratiesUit_();
+  const lock = LockService.getDocumentLock(); lock.waitLock(20000);
+  try { boekKostenregel_(f); } finally { lock.releaseLock(); }
+  return dashboardGegevens();
+}
+
+/** Boekt één kostenregel (zonder lock); geeft het SK-ID terug. Ook gebruikt door Energie.gs. */
+function boekKostenregel_(f) {
   const bedrag = bedragSK_(f && f.bedrag);
   if (bedrag === null) throw new Error("Vul een bedrag in.");
   if (!f.datum) throw new Error("Vul de factuurdatum in.");
-  const lock = LockService.getDocumentLock(); lock.waitLock(20000);
-  try {
-    const o = f.overeenkomstId ? leesTabel_(OVK.TAB).find(x => x["ID"] === f.overeenkomstId) : null;
-    if (f.factuurnummer) {
-      const dubbel = leesTabel_(OVK.SK).find(k => k["Factuurnummer"] && String(k["Factuurnummer"]).trim() === String(f.factuurnummer).trim() &&
-        String(k["Leverancier"]).trim().toLowerCase() === String(f.leverancier || (o && o["Leverancier"]) || "").trim().toLowerCase());
-      if (dubbel) throw new Error("Factuur " + f.factuurnummer + " is al geboekt (" + dubbel["ID"] + ").");
-    }
-    const datum = datumVeld_(f.datum);
-    const id = volgendSkId_(datum.getFullYear());
-    voegRijToe_(OVK.SK, {
-      "ID": id, "Datum": datum, "Jaar": datum.getFullYear(), "Overeenkomst ID": o ? o["ID"] : "",
-      "Kostenpost": f.kostenpost || (o && o["Kostenpost"]) || "Overig",
-      "Leverancier": f.leverancier || (o && o["Leverancier"]) || "",
-      "Omschrijving": f.omschrijving || (o && o["Omschrijving"]) || "", "Bedrag (incl. btw)": bedrag,
-      "Verdeelsleutel": f.verdeelsleutel || (o && o["Verdeelsleutel"]) || OVK.SLEUTELS[0],
-      "Factuurnummer": f.factuurnummer || "", "Document": f.document || "",
-      "Toegevoegd op": new Date(), "Door": Session.getActiveUser().getEmail() || ""
-    });
-    logRegel_("Servicekosten", "", "", "", id + " geboekt – € " + bedrag + " " + (f.kostenpost || (o && o["Kostenpost"]) || "") +
-      (o ? " (" + o["ID"] + " " + o["Leverancier"] + ")" : ""));
-  } finally { lock.releaseLock(); }
-  return dashboardGegevens();
+  const o = f.overeenkomstId ? leesTabel_(OVK.TAB).find(x => x["ID"] === f.overeenkomstId) : null;
+  if (f.factuurnummer) {
+    const dubbel = leesTabel_(OVK.SK).find(k => k["Factuurnummer"] && String(k["Factuurnummer"]).trim() === String(f.factuurnummer).trim() &&
+      String(k["Leverancier"]).trim().toLowerCase() === String(f.leverancier || (o && o["Leverancier"]) || "").trim().toLowerCase());
+    if (dubbel) throw new Error("Factuur " + f.factuurnummer + " is al geboekt (" + dubbel["ID"] + ").");
+  }
+  const datum = f.datum instanceof Date ? f.datum : datumVeld_(f.datum);
+  const id = volgendSkId_(datum.getFullYear());
+  voegRijToe_(OVK.SK, {
+    "ID": id, "Datum": datum, "Jaar": datum.getFullYear(), "Overeenkomst ID": o ? o["ID"] : "",
+    "Kostenpost": f.kostenpost || (o && o["Kostenpost"]) || "Overig",
+    "Leverancier": f.leverancier || (o && o["Leverancier"]) || "",
+    "Omschrijving": f.omschrijving || (o && o["Omschrijving"]) || "", "Bedrag (incl. btw)": bedrag,
+    "Verdeelsleutel": f.verdeelsleutel || (o && o["Verdeelsleutel"]) || OVK.SLEUTELS[0],
+    "Factuurnummer": f.factuurnummer || "", "Document": f.document || "",
+    "Toegevoegd op": new Date(), "Door": Session.getActiveUser().getEmail() || ""
+  });
+  logRegel_("Servicekosten", "", "", "", id + " geboekt – € " + bedrag + " " + (f.kostenpost || (o && o["Kostenpost"]) || "") +
+    (o ? " (" + o["ID"] + " " + o["Leverancier"] + ")" : (f.leverancier ? " (" + f.leverancier + ")" : "")));
+  return id;
 }
 
 function dashboardKostenregelVerwijderen(id) {

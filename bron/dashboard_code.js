@@ -236,7 +236,7 @@ function zoektekstWoning(w) {
 }
 
 function openPaneel(html) { $('#paneel').innerHTML = html; $('#paneel').classList.add('open'); $('#scherm').style.display = 'block'; }
-function sluitAlles() { window.__woningOpen = null; $('#paneel').classList.remove('open'); $('#venster').style.display = 'none'; $('#scherm').style.display = 'none'; }
+function sluitAlles() { window.__woningOpen = null; window.__ovkEnergie = null; $('#paneel').classList.remove('open'); $('#venster').style.display = 'none'; $('#scherm').style.display = 'none'; }
 $('#scherm').onclick = sluitAlles;
 document.addEventListener('keydown', e => { if (e.key === 'Escape') sluitAlles(); });
 
@@ -891,7 +891,8 @@ async function bewaarOvk(id) {
   const g = s => $(s).value.trim();
   const f = { id: id, leverancier: g('#oLev'), omschrijving: g('#oOms'), kostenpost: g('#oPost'), status: g('#oStatus'), opdrachtdatum: g('#oOpdr'),
     ingangsdatum: g('#oIn'), einddatum: g('#oEind'), opzegtermijn: g('#oOpzeg'), frequentie: g('#oFreq'), bedrag: g('#oBedrag'), keren: g('#oKeren'),
-    verdeelsleutel: g('#oSleutel'), betaaldDoor: g('#oBetaald'), contactpersoon: g('#oCp'), telefoon: g('#oTel'), email: g('#oMail'), document: g('#oDoc'), notitie: g('#oNot') };
+    verdeelsleutel: g('#oSleutel'), betaaldDoor: g('#oBetaald'), contactpersoon: g('#oCp'), telefoon: g('#oTel'), email: g('#oMail'), document: g('#oDoc'), notitie: g('#oNot'),
+    energieId: window.__ovkEnergie || '' };
   if (!f.leverancier || !f.omschrijving) { toast('Vul leverancier en omschrijving in', true); return; }
   $('#oOpslaan').disabled = true; laden(true, 'Opslaan…');
   try {
@@ -1124,7 +1125,7 @@ function energieKaart() {
     .sort((a, b) => f === 'Per woning' ? (Number(a['Woning']) - Number(b['Woning']) || String(b['Factuurdatum']).localeCompare(String(a['Factuurdatum'])))
       : String(b['Factuurdatum']).localeCompare(String(a['Factuurdatum'])));
   const open = E.regels.filter(r => r['Status'] === 'Te controleren').length;
-  return `<div class="kaart"><h2>⚡ Energierekeningen <span class="rechts">${open ? open + ' te controleren · <button class="knop klein" onclick="energieAllesVastleggen()" title="Alle rekeningen behalve nr. 9 vastleggen als historie bij het bouwnummer">Alles behalve nr. 9 vastleggen bij woning</button> ' : ''}<button class="knop klein" id="eOphalen" onclick="energieOphalen()">Vandebron-facturen ophalen</button></span></h2>
+  return `<div class="kaart"><h2>⚡ Energierekeningen <span class="rechts">${open ? open + ' te controleren · <button class="knop klein" onclick="energieAllesVastleggen()" title="Alle rekeningen behalve nr. 9 vastleggen als historie bij het bouwnummer">Alles behalve nr. 9 vastleggen bij woning</button> <button class="knop grijs klein" onclick="energieOpruimen()" title="Alle overige te controleren documenten naar de prullenbak">🗑 Overige naar prullenbak</button> ' : ''}<button class="knop klein" onclick="bankVenster()">Betalingen uit de bank</button> <button class="knop klein" id="eOphalen" onclick="energieOphalen()">Vandebron-facturen ophalen</button></span></h2>
     <div class="inc-uitleg">Nr. 9 (gemeenschappelijke ruimte) en lift + entree worden na controle servicekosten (gelijk per woning doorbelast). Rekeningen van de woningen zijn alleen historie: die worden per bouwnummer vastgelegd, zonder verrekening.</div>
     <div class="werkbalk">${['Te controleren', 'Geboekt', 'Geregistreerd', 'Per woning', 'Alle'].map(s => `<button class="chip ${f === s ? 'actief' : ''}" onclick="UI.eFilter='${s}';tOvereenkomsten()">${s}</button>`).join('')}</div>
     <div class="tabelwrap"><table><thead><tr><th>Datum</th><th>ID</th><th>Aansluiting</th><th>Soort</th><th>Periode</th><th class="num">kWh</th><th class="num">Bedrag</th><th>Status</th><th></th></tr></thead><tbody>
@@ -1136,6 +1137,15 @@ function energieKaart() {
           : r['Status'] !== 'Geboekt' ? `<button class="knop grijs klein" onclick="energieVenster('${esc(r['ID'])}')">Wijzig</button>` : ''}</td></tr>`).join('')
         || '<tr><td colspan="9" class="leeg">' + (E.regels.length ? 'Niets in deze selectie' : 'Nog geen energierekeningen. Klik op "Vandebron-facturen ophalen".') + '</td></tr>'}
     </tbody></table></div></div>`;
+}
+async function energieOpruimen() {
+  const open = enD().regels.filter(r => r['Status'] === 'Te controleren');
+  if (!open.length) return;
+  if (!confirm('Alle ' + open.length + ' documenten die nog op "Te controleren" staan naar de prullenbak (' + open.map(r => r['ID']).join(', ') + ')?\n\n' +
+    'Leg eerst vast wat je wilt bewaren (bijv. het energiecontract van nr. 9 met "Vastleggen als overeenkomst"). De pdf\'s blijven 30 dagen in de prullenbak van Drive.')) return;
+  laden(true, 'Opruimen…');
+  try { const r = await server('dashboardEnergieOpruimen', []); D = r.gegevens; verwerk(); toast(r.tekst); }
+  catch (e) { toast(e.message, true); } finally { laden(false); }
 }
 async function energieOphalen() {
   laden(true, 'Vandebron-facturen ophalen en lezen… (max. ± 2 minuten per keer)');
@@ -1169,8 +1179,23 @@ function energieVenster(id) {
         <div class="veld vol"><label>Opmerking</label><input id="eOpm" value="${v('Opmerking')}"></div>
       </div>
       <div class="dim" id="eUitleg" style="margin-top:8px"></div></div>
-    <div class="voet"><button class="knop grijs" onclick="sluitAlles()">Annuleren</button><button class="knop grijs" onclick="bewaarEnergie('${esc(id)}', true)">Negeren</button><button class="knop" id="eOpslaan" onclick="bewaarEnergie('${esc(id)}', false)">Verwerken</button></div>`);
+    <div class="voet"><button class="knop grijs" onclick="energieAlsOvereenkomst('${esc(id)}')" title="Dit is een contract: vastleggen bij Overeenkomsten">📑 Vastleggen als overeenkomst</button><button class="knop grijs" onclick="sluitAlles()">Annuleren</button><button class="knop grijs" onclick="bewaarEnergie('${esc(id)}', true)">Negeren</button><button class="knop" id="eOpslaan" onclick="bewaarEnergie('${esc(id)}', false)">Verwerken</button></div>`);
   $('#eSoort').addEventListener('change', energieUitleg); $('#eBedrag').addEventListener('input', energieUitleg); energieUitleg();
+}
+/** Een ingelezen energiecontract vastleggen als overeenkomst (formulier voorinvullen). */
+function energieAlsOvereenkomst(id) {
+  const r = enD().regels.find(x => x['ID'] === id); if (!r) return;
+  const nr9 = String(r['Woning']) === '9' || /nr\. 9/.test(r['Soort'] || '');
+  sluitAlles(); ovkVenster(); window.__ovkEnergie = id;
+  const zet = (s, v) => { const el = $(s); if (el && v != null && v !== '') el.value = v; };
+  zet('#oLev', r['Leverancier'] || 'Vandebron');
+  zet('#oOms', 'Energiecontract ' + (nr9 ? 'gemeenschappelijke ruimte (nr. 9)' : r['Woning'] ? 'Ulohôf ' + r['Woning'] : 'lift + entree') + (r['EAN'] ? ' – EAN ' + r['EAN'] : ''));
+  zet('#oPost', nr9 ? 'Gemeenschappelijke ruimte' : 'Energie algemene ruimten');
+  zet('#oStatus', 'Lopend'); zet('#oOpdr', r['Factuurdatum']); zet('#oIn', r['Periode van']); zet('#oEind', r['Periode tot']);
+  zet('#oFreq', 'Per maand'); zet('#oKeren', '12'); zet('#oDoc', r['Document']);
+  zet('#oNot', 'Dynamisch contract; maandelijks voorschot via automatische incasso (Buurtwonen Exploitatie BV).');
+  if (typeof ovkDocLink === 'function') ovkDocLink();
+  $('#venster h2').textContent = 'Energiecontract vastleggen als overeenkomst';
 }
 function energieEanWissel() {
   const e = $('#eEan').value.replace(/\D/g, ''), w = D.woningen.find(x => String(x['EAN-code'] || '').replace(/\D/g, '') === e);
@@ -1216,6 +1241,74 @@ function energieBlokWoning(nr) {
     <small>document in de woningmap · ${esc(d.Soort || '')}${d.Gewijzigd ? ' · ' + dat(d.Gewijzigd) : ''}</small></span><a class="knop grijs klein" href="${esc(d.Link)}" target="_blank">openen</a></li>`).join('')}${l.map(r => `<li><span class="tx"><b>${r['Bedrag (incl. btw)'] !== '' && r['Bedrag (incl. btw)'] != null ? eur2(r['Bedrag (incl. btw)']) : /contract/i.test(r['Opmerking'] || '') ? 'Contract' : 'Document'}</b> · ${esc(r['Soort'])}
     <small>${esc(r['ID'])} · factuur ${esc(r['Factuurnummer'])} van ${dat(r['Factuurdatum'])}${enPeriode(r) ? ' · ' + enPeriode(r) : ''}${r['Verbruik (kWh)'] ? ' · ' + esc(r['Verbruik (kWh)']) + ' kWh' : ''}</small></span>
     <span style="display:flex;gap:6px">${r['Document'] ? `<a class="knop grijs klein" href="${esc(r['Document'])}" target="_blank">pdf</a>` : ''}${r['Status'] !== 'Geboekt' ? `<button class="knop grijs klein" onclick="energieVenster('${esc(r['ID'])}')">Wijzig</button>` : ''}</span></li>`).join('')}</ul>`;
+}
+
+/* Vandebron-betalingen uit de bank (geplakte tabel of Rabobank-CSV) – sinds 1.20.0 */
+const MAANDEN_BANK = { januari: 1, februari: 2, maart: 3, april: 4, mei: 5, juni: 6, juli: 7, augustus: 8, september: 9, oktober: 10, november: 11, december: 12 };
+/** Leest betalingen aan Vandebron uit tekst: per regel klantnummer, soort (nota/eindafrekening), adres 8501VW<nr>, notanummer, bedrag en datum. */
+function leesVandebronBetalingen(tekst) {
+  const t = String(tekst || '').replace(/\r/g, '').replace(/ /g, ' ');
+  const OMS = /(\d{7})\s+(Nota energielevering|Eindafrek\w*\s+(\d{1,2}-\d{1,2}-\d{4})\s+tot\s+(\d{1,2}-\d{1,2}-\d{4}))\s*\/\s*Adres:?\s*(\d{4}\s?[A-Z]{2})\s*(\d+)\s*([A-Z]?)\s*,\s*(\d{8,})/gi;
+  const DATUM = /(\d{4})-(\d{2})-(\d{2})|(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})|(\d{1,2})\s+(januari|februari|maart|april|mei|juni|juli|augustus|september|oktober|november|december)(?:\s+(\d{4}))?/gi;
+  const BEDRAG = /(?:EUR|€)?\s*([+-]?\s?\d{1,3}(?:\.\d{3})*,\d{2}|[+-]?\d+\.\d{2})(?!\d)/g;
+  const nu = new Date(), treffers = [];
+  let m;
+  while ((m = OMS.exec(t))) treffers.push({ m: m, start: m.index, eind: OMS.lastIndex });
+  const iso = (j, mnd, d) => j + '-' + String(mnd).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+  const leesDatum = s => {
+    DATUM.lastIndex = 0; let d, laatste = null;
+    while ((d = DATUM.exec(s))) {
+      if (d[1]) laatste = iso(d[1], d[2], d[3]);
+      else if (d[6]) laatste = iso(d[6], d[5], d[4]);
+      else { const mnd = MAANDEN_BANK[d[8].toLowerCase()]; const j = d[9] || (mnd > nu.getMonth() + 1 ? nu.getFullYear() - 1 : nu.getFullYear()); laatste = iso(j, mnd, d[7]); }
+    }
+    return laatste;
+  };
+  const leesBedrag = s => { BEDRAG.lastIndex = 0; const b = BEDRAG.exec(s); if (!b) return null; const x = b[1].replace(/\s/g, ''); return Math.abs(Number(/,/.test(x) ? x.replace(/\./g, '').replace(',', '.') : x)); };
+  const pd = s => { const p = s.split('-'); return iso(p[2], p[1], p[0]); };
+  return treffers.map((x, i) => {
+    const voor = t.slice(i ? treffers[i - 1].eind : 0, x.start), na = t.slice(x.eind, i + 1 < treffers.length ? treffers[i + 1].start : t.length);
+    // CSV: alles op één regel; geplakte tabel: datum ervoor, bedrag erna
+    const regelVoor = voor.slice(voor.lastIndexOf('\n') + 1), regelNa = na.split('\n')[0];
+    let datum = leesDatum(regelVoor) || leesDatum(voor), bedrag = leesBedrag(na.split(/\n\s*\n|\d{1,2}\s+(?:januari|februari|maart|april|mei|juni|juli|augustus|september|oktober|november|december)/i)[0]);
+    if (bedrag === null) bedrag = leesBedrag(regelVoor.replace(/\d{4}-\d{2}-\d{2}/g, ''));
+    const g = x.m, eind = /^eindafrek/i.test(g[2]);
+    return { datum: datum, klant: g[1], soort: eind ? 'Eindafrekening' : 'Nota energielevering', van: eind ? pd(g[3]) : '', tot: eind ? pd(g[4]) : '',
+      nr: Number(g[6]), toevoeging: (g[7] || '').toUpperCase(), adres: g[5].replace(/\s/g, '').toUpperCase() + g[6] + (g[7] || '').toUpperCase(), nota: g[8], bedrag: bedrag };
+  });
+}
+function bankVenster() {
+  openVenster(`<div class="kop"><h2>Betalingen aan Vandebron verwerken</h2><button class="knop grijs klein" style="margin-left:auto" onclick="sluitAlles()">✕</button></div>
+    <div class="inh">
+      <div class="inc-uitleg">Plak de tabel met betalingen (uit de bank of de mail van de administratie), of kies een Rabobank-CSV. Per betaling wordt het adres herkend:
+        <b>8501VW9</b> = gemeenschappelijke ruimte en <b>8501VW${esc((enD().algemeen || ['10B'])[0])}</b> = lift + entree → servicekosten; een woningnummer = historie bij die woning.</div>
+      <textarea id="bkTekst" style="width:100%;min-height:140px" placeholder="Plak hier de betalingen…" oninput="bankLees()"></textarea>
+      <div style="margin:6px 0"><input type="file" id="bkBestand" accept=".csv,.txt" onchange="const f=this.files[0];if(f)f.text().then(t=>{$('#bkTekst').value=t;bankLees();})"></div>
+      <div id="bkVoorbeeld"></div></div>
+    <div class="voet"><span class="melding dim" id="bkInfo"></span><button class="knop grijs" onclick="sluitAlles()">Annuleren</button><button class="knop" id="bkOpslaan" disabled onclick="bankVerwerk()">Verwerken</button></div>`);
+}
+function bankIndeling(b) {
+  const alg = (enD().algemeen || ['10B']).map(x => String(x).toUpperCase());
+  if (!b.toevoeging && b.nr === 9) return 'Servicekosten · gemeenschappelijke ruimte';
+  if (alg.indexOf(String(b.nr) + b.toevoeging) >= 0) return 'Servicekosten · lift + entree';
+  if (!b.toevoeging && b.nr >= 1 && b.nr <= 26) return 'Historie · Ulohôf ' + b.nr;
+  return 'Onbekend adres – later controleren';
+}
+function bankLees() {
+  const l = leesVandebronBetalingen($('#bkTekst').value);
+  const bekend = {}; enD().regels.forEach(r => { if (r['Factuurnummer']) bekend[String(r['Factuurnummer'])] = 1; });
+  window.__bank = l.filter(b => !bekend[b.nota]);
+  $('#bkVoorbeeld').innerHTML = l.length ? `<div class="tabelwrap"><table><thead><tr><th>Datum</th><th>Klant</th><th>Soort</th><th>Adres</th><th>Nota</th><th class="num">Bedrag</th><th>Wordt</th></tr></thead><tbody>
+    ${l.map(b => `<tr${bekend[b.nota] ? ' class="dim"' : ''}><td class="nw">${dat(b.datum)}</td><td>${esc(b.klant)}</td><td>${esc(b.soort)}${b.van ? '<br><small class="dim">' + dat(b.van) + ' t/m ' + dat(b.tot) + '</small>' : ''}</td>
+      <td>${esc(b.adres)}</td><td class="dim">${esc(b.nota)}</td><td class="num nw">${eur2(b.bedrag)}</td><td>${bekend[b.nota] ? 'al verwerkt' : esc(bankIndeling(b))}</td></tr>`).join('')}</tbody></table></div>` : '<div class="leeg">Nog geen Vandebron-betalingen herkend.</div>';
+  const sk = window.__bank.filter(b => /^Servicekosten/.test(bankIndeling(b)));
+  $('#bkInfo').textContent = l.length ? window.__bank.length + ' nieuw · servicekosten ' + eur2(sk.reduce((s, b) => s + (b.bedrag || 0), 0)) : '';
+  $('#bkOpslaan').disabled = !window.__bank.length;
+}
+async function bankVerwerk() {
+  $('#bkOpslaan').disabled = true; laden(true, 'Betalingen verwerken…');
+  try { const r = await server('dashboardEnergieBetalingen', window.__bank); D = r.gegevens; verwerk(); sluitAlles(); toast(r.tekst, /Niet gelukt/.test(r.tekst)); }
+  catch (e) { toast(e.message, true); $('#bkOpslaan').disabled = false; } finally { laden(false); }
 }
 
 /* ================================================================ POST (sinds 1.14.0) */

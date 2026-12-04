@@ -1,22 +1,19 @@
 /**
- * Buurtwonen Joure – energierekeningen (Vandebron) per aansluiting (sinds 1.18.0)
+ * Buurtwonen Joure – energierekeningen Vandebron (sinds 1.18.0, opgeschoond in 1.21.0)
  *
- * "Energierekeningen ophalen" (dashboard → Overeenkomsten, of menu):
- *  1. Zoekt in de mailbox van het script-account alle mail van Vandebron en zet het label "projecten/001 Joure/Energie".
- *  2. Bewaart de pdf-facturen in Drive: 04 Financieel / Energie.
- *  3. Leest de tekst (Google Drive zet de pdf om) en haalt factuurnummer, datum, EAN, periode, verbruik en bedrag eruit.
- *  4. Koppelt de EAN aan een bouwnummer (kolom EAN-code in Woningen) en deelt de rekening in:
- *       - Gemeenschappelijke ruimte (nr. 9)  → servicekosten (doorbelasten aan huurders)
- *       - Algemeen (lift + entree)           → servicekosten (doorbelasten aan huurders); EAN staat niet bij een woning
- *       - Leegstand woning                   → alleen vastleggen per bouwnummer, geen verdere actie
- *  5. Elke regel komt eerst op "Te controleren"; na controle in het dashboard wordt hij geboekt of geregistreerd.
+ * Er lopen nog twee aansluitingen via Buurtwonen: nr. 9 (gemeenschappelijke ruimte) en lift + entree (adres 8501VW10B).
+ * Beide zijn servicekosten (gelijk per woning doorbelast). Twee manieren om ze vast te leggen:
+ *  - "Vandebron-facturen ophalen": nieuwe mail van vandebron.nl (label "projecten/001 Joure/Energie") → pdf naar
+ *    Drive (04 Financieel/Energie) → factuurnummer, datum, EAN, periode, verbruik en bedrag uitlezen → controleren → boeken.
+ *  - "Betalingen uit de bank": geplakte tabel of Rabobank-CSV van de administratie → per nota boeken.
+ * De historie per woning (tijdelijke aansluitingen tot verhuur) staat in het tabblad Energie en in het woningpaneel.
  */
 
 const ENERGIE = {
   TAB: "Energie",
   LABEL: "projecten/001 Joure/Energie",
   ZOEK: "from:vandebron.nl",
-  VANAF: "2025/01/01",          // oudere rekeningen zijn niet nodig voor de afrekeningen
+  MARGE_DAGEN: 7,               // bij ophalen: mail vanaf de laatst ingelezen datum min deze marge
   LEVERANCIER: "Vandebron",
   MAP: "Energie",
   KOP: ["ID", "Factuurdatum", "Factuurnummer", "Leverancier", "EAN", "Woning", "Soort", "Periode van", "Periode tot",
@@ -27,7 +24,7 @@ const ENERGIE = {
   ADRES_ALGEMEEN: ["10B"],      // leveringsadres van lift + entree (Vandebron: "Adres: 8501VW10B")
   // standaardbijlagen bij een contract-mail: geen rekening, niet inlezen
   GEEN_REKENING: /voorwaarden|bijlage\s*[a-z]\b|herroeping|privacy|tarievenblad|productvoorwaarden/i,
-  MAX_MS: 100000               // per klik; daarna verder met de volgende klik (de web-app mag max. 6 minuten)
+  MAX_MS: 100000               // per klik; daarna verder met de volgende klik
 };
 
 // ---------------------------------------------------------------- Ophalen uit Gmail
@@ -64,7 +61,10 @@ function energieOphalen_() {
     const zonder = zoek(ENERGIE.ZOEK + " -label:" + labelZoekvorm_(label.getName()));
     for (let i = 0; i < zonder.length; i += 100) { label.addToThreads(zonder.slice(i, i + 100)); }
     r.gelabeld = zonder.length;
-    const threads = zoek(ENERGIE.ZOEK + " has:attachment after:" + ENERGIE.VANAF);
+    // alleen nieuwe mail: vanaf de laatst ingelezen rekening (min. een marge)
+    const laatst = leesTabel_(ENERGIE.TAB).reduce((m, x) => x["Ingelezen op"] instanceof Date && x["Ingelezen op"] > m ? x["Ingelezen op"] : m, new Date(2026, 0, 1));
+    const vanaf = Utilities.formatDate(new Date(laatst.getTime() - ENERGIE.MARGE_DAGEN * 864e5), "Europe/Amsterdam", "yyyy/MM/dd");
+    const threads = zoek(ENERGIE.ZOEK + " has:attachment after:" + vanaf);
 
     // al verwerkte berichten overslaan zonder ze te openen
     const bekend = {}, bekendBericht = {};
@@ -95,14 +95,14 @@ function energieOphalen_() {
         let tekst = "";
         try { tekst = pdfTekst_(bestand); } catch (e) { r.fouten.push(k.a.getName() + ": tekst niet leesbaar (" + e.message + ")."); }
         const v = leesEnergiefactuur_(tekst + "\n" + k.m.getPlainBody(), datum);
-        const ind = deelEanIn_(v.eans, eanIndex, v.huisnr);
+        const ind = deelEanIn_(v.eans, eanIndex);
         voegRijToe_(ENERGIE.TAB, {
           "ID": volgendEnergieId_(), "Factuurdatum": v.datum || datum, "Factuurnummer": v.factuurnummer, "Leverancier": ENERGIE.LEVERANCIER,
           "EAN": ind.ean, "Woning": ind.woning, "Soort": ind.soort, "Periode van": v.van || "", "Periode tot": v.tot || "",
           "Verbruik (kWh)": v.kwh === null ? "" : v.kwh, "Bedrag (incl. btw)": v.bedrag === null ? "" : v.bedrag, "Status": "Te controleren",
           "Document": bestand.getUrl(), "Bron": k.bron,
-          "Opmerking": [v.contract ? "contract (geen factuur)" : "", v.eans.length > 1 ? "meerdere EAN's: " + v.eans.join(", ") : "", !tekst ? "pdf niet leesbaar: zelf invullen" : "",
-            v.bedrag === null && !v.contract ? "bedrag niet gevonden" : ""].filter(String).join("; "),
+          "Opmerking": [v.eans.length > 1 ? "meerdere EAN's: " + v.eans.join(", ") : "", !tekst ? "pdf niet leesbaar: zelf invullen" : "",
+            v.bedrag === null ? "bedrag niet gevonden" : ""].filter(String).join("; "),
           "Ingelezen op": new Date(), "Door": Session.getActiveUser().getEmail() || ""
         });
         bekend[k.bron] = 1; r.nieuw++;
@@ -173,11 +173,7 @@ function leesEnergiefactuur_(tekst, mailDatum) {
   if (bedrag === null) bedrag = bedragNa(new RegExp("te\\s+(?:betalen|ontvangen)[^\\d€-]{0,40}" + B, "i"));
   if (bedrag !== null && /te\s+ontvangen/i.test(t) && !/te\s+betalen/i.test(t) && bedrag > 0) bedrag = -bedrag; // terugbetaling
   const kwhM = t.match(/(?:totaal\s+)?verbruik[^\d]{0,40}(\d{1,3}(?:\.\d{3})*|\d+)\s*kWh/i) || t.match(/(\d{1,3}(?:\.\d{3})*|\d+)\s*kWh/i);
-  // Alleen het leverings-/aansluitadres telt: het postadres van Buurtwonen is ook "Ulohof 9".
-  const hn = (t.match(/(?:levering|aansluit|verbruik)\w*\s*adres[^\n]{0,120}?Uloh[oóô]f\s*(\d{1,2})\b/i) || [])[1];
-  const contract = /dynamisch contract|contractbevestiging|bevestiging van je contract|welkom bij vandebron/i.test(t);
   return {
-    huisnr: hn ? Number(hn) : null, contract: contract,
     eans: eans, factuurnummer: fn, datum: fd || mailDatum || null,
     van: per ? nlDatum_(per[1]) : null, tot: per ? nlDatum_(per[2]) : null,
     bedrag: bedrag, kwh: kwhM ? Number(kwhM[1].replace(/\./g, "")) : null
@@ -200,24 +196,17 @@ function algemeneEans_() {
   try { return JSON.parse(PropertiesService.getDocumentProperties().getProperty(ENERGIE.PROP_ALGEMEEN) || "[]"); } catch (e) { return []; }
 }
 
-function deelEanIn_(eans, idx, huisnr) {
-  const alg = algemeneEans_();
-  // meerdere EAN's van verschillende woningen: niet raden, zelf kiezen bij controle
+function deelEanIn_(eans, idx) {
+  // EAN van nr. 9 → gemeenschappelijke ruimte; een bekende EAN van lift + entree, of een EAN die bij geen woning hoort → lift + entree.
+  // EAN van een woning of meerdere EAN's: niet raden (zelf kiezen bij controle).
   const woningen = eans.filter(e => idx[e] !== undefined).map(e => idx[e]).filter((n, i, a) => a.indexOf(n) === i);
-  if (woningen.length > 1) return { ean: "", woning: "", soort: ENERGIE.SOORTEN[3] };
-  const bij = eans.find(e => idx[e] !== undefined);
-  if (bij) {
-    const nr = idx[bij];
-    return { ean: bij, woning: nr, soort: CONFIG.MELDINGEN.GEEN_WONING.indexOf(nr) >= 0 ? ENERGIE.SOORTEN[0] : ENERGIE.SOORTEN[2] };
+  if (woningen.length === 1 && CONFIG.MELDINGEN.GEEN_WONING.indexOf(woningen[0]) >= 0 && eans.length === 1) {
+    return { ean: eans[0], woning: woningen[0], soort: ENERGIE.SOORTEN[0] };
   }
-  // geen bekende EAN, wel een adres "Ulohôf 12" in de tekst → dat bouwnummer
-  if (huisnr && huisnr >= CONFIG.MELDINGEN.WONINGEN_MIN && huisnr <= CONFIG.MELDINGEN.WONINGEN_MAX) {
-    return { ean: eans[0] || "", woning: huisnr, soort: CONFIG.MELDINGEN.GEEN_WONING.indexOf(huisnr) >= 0 ? ENERGIE.SOORTEN[0] : ENERGIE.SOORTEN[2] };
-  }
-  const a = eans.find(e => alg.indexOf(e) >= 0);
+  if (woningen.length) return { ean: "", woning: "", soort: ENERGIE.SOORTEN[3] };
+  const alg = algemeneEans_(), a = eans.find(e => alg.indexOf(e) >= 0);
   if (a) return { ean: a, woning: "", soort: ENERGIE.SOORTEN[1] };
-  // EAN die niet bij een woning hoort: waarschijnlijk lift + entree (bevestigen bij controle)
-  if (eans.length) return { ean: eans[0], woning: "", soort: ENERGIE.SOORTEN[1] };
+  if (eans.length === 1) return { ean: eans[0], woning: "", soort: ENERGIE.SOORTEN[1] };
   return { ean: "", woning: "", soort: ENERGIE.SOORTEN[3] };
 }
 
@@ -270,50 +259,6 @@ function dashboardEnergieVerwerken(f) {
 }
 
 /**
- * In één keer vastleggen: alle rekeningen "Te controleren" die bij een woning horen (behalve nr. 9) worden
- * "Geregistreerd" bij dat bouwnummer (historie, geen verrekening). Zonder woning wordt de pdf eerst opnieuw gelezen
- * om het adres (Ulohôf N) of de EAN te vinden. Nr. 9 en rekeningen zonder woning blijven staan voor controle.
- */
-function dashboardEnergieAllesVastleggen() {
-  vereisBeheerder_(); voerMigratiesUit_();
-  const lock = LockService.getDocumentLock(); lock.waitLock(20000);
-  const start = Date.now(), r = { vastgelegd: 0, nr9: 0, onbekend: 0, rest: 0, voorwaarden: 0 };
-  try {
-    const idx = eanIndex_();
-    const open = leesTabel_(ENERGIE.TAB).filter(x => x["ID"] && x["Status"] === "Te controleren");
-    for (let i = 0; i < open.length; i++) {
-      const x = open[i], zet = (k, v) => zetCel_(ENERGIE.TAB, x._rij, k, v);
-      // voorwaarden en andere standaardbijlagen bij een contract: geen rekening
-      if (ENERGIE.GEEN_REKENING.test(String(x["Bron"] || "").split("#").slice(1).join("#"))) {
-        zet("Status", "Genegeerd"); zet("Opmerking", "standaardbijlage (voorwaarden) – geen rekening"); r.voorwaarden++; continue;
-      }
-      let nr = Number(x["Woning"]) || 0;
-      if (!nr) {
-        if (Date.now() - start > ENERGIE.MAX_MS) { r.rest = open.length - i; break; }
-        const id = (String(x["Document"] || "").match(/\/d\/([\w-]+)/) || String(x["Document"] || "").match(/id=([\w-]+)/) || [])[1];
-        if (id) {
-          try {
-            const v = leesEnergiefactuur_(pdfTekst_(DriveApp.getFileById(id)), null);
-            const ind = deelEanIn_(v.eans, idx, v.huisnr);
-            if (ind.woning) { nr = Number(ind.woning); zet("Woning", nr); if (ind.ean) zet("EAN", ind.ean); }
-          } catch (e) { /* pdf niet leesbaar: blijft open */ }
-        }
-      }
-      if (!nr) { r.onbekend++; continue; }
-      if (CONFIG.MELDINGEN.GEEN_WONING.indexOf(nr) >= 0) { zet("Soort", ENERGIE.SOORTEN[0]); r.nr9++; continue; }
-      zet("Soort", ENERGIE.SOORTEN[2]); zet("Status", "Geregistreerd"); r.vastgelegd++;
-    }
-    if (r.vastgelegd || r.voorwaarden) logRegel_("Energie", "", "", "", r.vastgelegd + " energierekening(en) als historie vastgelegd bij het bouwnummer; " + r.voorwaarden + " voorwaarden-bijlage(n) genegeerd");
-  } finally { lock.releaseLock(); }
-  const tekst = r.vastgelegd + " rekening(en) vastgelegd bij het bouwnummer." +
-    (r.voorwaarden ? " " + r.voorwaarden + " standaardbijlage(n) (voorwaarden) genegeerd." : "") +
-    (r.nr9 ? " " + r.nr9 + " van nr. 9 staan nog open (boeken als servicekosten)." : "") +
-    (r.onbekend ? " Bij " + r.onbekend + " is geen bouwnummer gevonden: open ze met Controleren." : "") +
-    (r.rest ? " Nog " + r.rest + " te doen: klik nog een keer." : "");
-  return { tekst: tekst, gegevens: dashboardGegevens() };
-}
-
-/**
  * Betalingen aan Vandebron uit de bank (geplakt of CSV, gelezen in het dashboard) verwerken.
  * rijen = [{datum, klant, soort, van, tot, nr, toevoeging, adres, nota, bedrag}]
  *  - adres nr. 9                → servicekosten Gemeenschappelijke ruimte (geboekt)
@@ -361,25 +306,6 @@ function dashboardEnergieBetalingen(rijen) {
   } finally { lock.releaseLock(); }
   return { tekst: r.geboekt + " betaling(en) geboekt als servicekosten (nr. 9 / lift + entree), " + r.historie + " vastgelegd als historie bij de woning" +
     (r.dubbel ? ", " + r.dubbel + " al bekend (overgeslagen)" : "") + "." + (r.fouten.length ? " Niet gelukt: " + r.fouten.join("; ") : ""), gegevens: dashboardGegevens() };
-}
-
-/** Alle regels "Te controleren" (behalve de opgegeven ID's) naar de prullenbak: pdf in Drive naar de prullenbak, regel weg. */
-function dashboardEnergieOpruimen(behouden) {
-  vereisBeheerder_();
-  const lock = LockService.getDocumentLock(); lock.waitLock(20000);
-  let n = 0;
-  try {
-    const houd = behouden || [];
-    const weg = leesTabel_(ENERGIE.TAB).filter(x => x["ID"] && x["Status"] === "Te controleren" && houd.indexOf(x["ID"]) < 0)
-      .sort((a, b) => b._rij - a._rij);                                     // van onder naar boven verwijderen
-    weg.forEach(x => {
-      const id = (String(x["Document"] || "").match(/\/d\/([\w-]+)/) || String(x["Document"] || "").match(/id=([\w-]+)/) || [])[1];
-      if (id) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { /* al weg */ } }
-      blad_(ENERGIE.TAB).deleteRow(x._rij); n++;
-    });
-    if (n) logRegel_("Energie", "", "", "", n + " niet-relevante document(en) van Vandebron naar de prullenbak: " + weg.map(x => x["ID"]).join(", "));
-  } finally { lock.releaseLock(); }
-  return { tekst: n + " document(en) naar de prullenbak (Drive bewaart ze nog 30 dagen).", gegevens: dashboardGegevens() };
 }
 
 function energieGegevens_() {

@@ -83,11 +83,6 @@ function dashboardOvereenkomst(f) {
       logRegel_("Overeenkomst", "", "", "", id + " vastgelegd – " + velden["Leverancier"] + ": " + velden["Omschrijving"] +
         (velden["Jaarbedrag (incl. btw)"] !== "" ? " (± € " + velden["Jaarbedrag (incl. btw)"] + " per jaar)" : ""));
     }
-    // vastgelegd vanuit een ingelezen energiedocument (contract): dat document is daarmee verwerkt
-    if (f.energieId) {
-      const e = leesTabel_(ENERGIE.TAB).find(x => x["ID"] === f.energieId);
-      if (e) { zetCel_(ENERGIE.TAB, e._rij, "Status", "Geregistreerd"); zetCel_(ENERGIE.TAB, e._rij, "Opmerking", "contract – vastgelegd als overeenkomst " + id); }
-    }
   } finally { lock.releaseLock(); }
   return dashboardGegevens();
 }

@@ -2,6 +2,14 @@
 
 Gegenereerd uit `apps-script/Versie.gs` (VERSIEGESCHIEDENIS).
 
+## 1.17.0 – 2026-12-04
+
+- Post: nieuwe afhandeling '📑 Offerte / overeenkomst' – wordt automatisch voorgesteld bij mail over een offerte; leverancier, omschrijving, kostenpost, contactpersoon en telefoon worden uit de mail voorgesteld
+- De bijlagen van de offerte gaan naar Drive: 03 Partijen & overeenkomsten / <leverancier>, met een link bij de overeenkomst
+- Overeenkomsten: offertes krijgen de knop '✓ Beoordelen' – goedkeuren (wordt 'Opdracht gegeven', met bedrag, frequentie en looptijd) of afwijzen, met 'akkoord van' en toelichting
+- Bij het besluit kan meteen een opdrachtbevestiging of afwijzing aan de leverancier worden gemaild (als concept of direct)
+- Teller bij Overeenkomsten voor offertes die op een besluit wachten; nieuwe kolom 'Besluit' en status 'Afgewezen' in de sheet
+
 ## 1.16.0 – 2026-12-04
 
 - Nieuw tabblad Overeenkomsten in het dashboard (onder Meer op de telefoon): opdrachten en contracten met leveranciers vastleggen, zoals glasbewassing, schoonmaak en energie

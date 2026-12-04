@@ -3,9 +3,19 @@
  * Bij elke nieuwe versie: VERSIE ophogen, regel bovenaan VERSIEGESCHIEDENIS,
  * en zo nodig een migratie (eenmalige aanpassing van tabbladen) toevoegen.
  */
-const VERSIE = "1.16.0";
+const VERSIE = "1.17.0";
 
 const VERSIEGESCHIEDENIS = [
+  {
+    versie: "1.17.0", datum: "2026-12-04",
+    wijzigingen: [
+      "Post: nieuwe afhandeling '📑 Offerte / overeenkomst' – wordt automatisch voorgesteld bij mail over een offerte; leverancier, omschrijving, kostenpost, contactpersoon en telefoon worden uit de mail voorgesteld",
+      "De bijlagen van de offerte gaan naar Drive: 03 Partijen & overeenkomsten / <leverancier>, met een link bij de overeenkomst",
+      "Overeenkomsten: offertes krijgen de knop '✓ Beoordelen' – goedkeuren (wordt 'Opdracht gegeven', met bedrag, frequentie en looptijd) of afwijzen, met 'akkoord van' en toelichting",
+      "Bij het besluit kan meteen een opdrachtbevestiging of afwijzing aan de leverancier worden gemaild (als concept of direct)",
+      "Teller bij Overeenkomsten voor offertes die op een besluit wachten; nieuwe kolom 'Besluit' en status 'Afgewezen' in de sheet"
+    ]
+  },
   {
     versie: "1.16.0", datum: "2026-12-04",
     wijzigingen: [
@@ -440,6 +450,10 @@ const MIGRATIES = {
 
   "1.9.1": function () {
     herclassificeerBijlagen_();
+  },
+
+  "1.17.0": function () {
+    overeenkomstenKolommen_();
   },
 
   "1.16.0": function () {

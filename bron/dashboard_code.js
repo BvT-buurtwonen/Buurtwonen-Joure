@@ -96,6 +96,8 @@ function verwerk() {
   $('#kSheet').href = D.sheetUrl;
   const socOpen = soc().regels.filter(r => r['Status'] === 'Open').length;
   $('#tSoc').textContent = socOpen; $('#tSoc').classList.toggle('verborgen', !socOpen);
+  const offertes = ((D.servicekosten || {}).overeenkomsten || []).filter(o => o['Status'] === 'Offerte').length;
+  if ($('#tOvk')) { $('#tOvk').textContent = offertes; $('#tOvk').classList.toggle('verborgen', !offertes); }
   const open = D.meldingen.filter(isOpen).length;
   $('#tOpen').textContent = open; $('#tOpen').classList.toggle('verborgen', !open);
   const postOpen = (D.post || []).filter(p => p['Status'] === 'Te behandelen').length;
@@ -779,7 +781,7 @@ function skJaar() { const j = Object.keys(skD().afrekeningen).sort(); if (!UI.sk
 function tOvereenkomsten() {
   const S = skD(), f = UI.oFilter || 'Actief', z = (UI.oZoek || '').toLowerCase(), jaar = skJaar();
   const A = S.afrekeningen[jaar] || { posten: [], contracten: [] };
-  const lijst = S.overeenkomsten.filter(o => (f === 'Alle' || (f === 'Actief' ? (o['Status'] !== 'Beëindigd' && o['Status'] !== 'Offerte') : o['Status'] === f))
+  const lijst = S.overeenkomsten.filter(o => (f === 'Alle' || (f === 'Actief' ? ['Opdracht gegeven', 'Lopend'].indexOf(o['Status']) >= 0 : f === 'Beëindigd' ? ['Beëindigd', 'Afgewezen'].indexOf(o['Status']) >= 0 : o['Status'] === f))
     && (!z || [o['ID'], o['Leverancier'], o['Omschrijving'], o['Kostenpost'], o['Contactpersoon'], o['Notitie']].join(' ').toLowerCase().includes(z)));
   const actief = S.overeenkomsten.filter(o => o['Status'] === 'Lopend' || o['Status'] === 'Opdracht gegeven');
   const jaarBedrag = actief.reduce((s, o) => s + (Number(o['Jaarbedrag (incl. btw)']) || 0), 0);
@@ -794,13 +796,14 @@ function tOvereenkomsten() {
       ${o['Ingangsdatum'] ? '<br>vanaf ' + dat(o['Ingangsdatum']) : ''}${o['Einddatum'] ? ' t/m ' + dat(o['Einddatum']) : ''}${o['Opzegtermijn'] ? ' · opzegtermijn ' + esc(o['Opzegtermijn']) : ''}
       ${d !== null && d <= 60 ? ` <span class="badge b-laat">${d < 0 ? 'verlopen' : 'loopt af over ' + d + ' d'}</span>` : ''}
       ${o['Contactpersoon'] || o['Telefoon'] || o['E-mail'] ? '<br>' + [esc(o['Contactpersoon']), tel(o['Telefoon']), mail(o['E-mail'])].filter(Boolean).join(' · ') : ''}
-      ${o['Document'] ? ` · <a href="${esc(o['Document'])}" target="_blank">document</a>` : ''}${o['Notitie'] ? '<br><i>' + esc(o['Notitie']) + '</i>' : ''}</small></span>
+      ${o['Document'] ? ` · <a href="${esc(o['Document'])}" target="_blank">document</a>` : ''}${o['Notitie'] ? '<br><i>' + esc(o['Notitie']) + '</i>' : ''}${o['Besluit'] ? '<br>✔ ' + esc(o['Besluit']) : ''}</small></span>
       <span style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">${badge(o['Status'])}
-        <span style="display:flex;gap:6px"><button class="knop klein" onclick="kostenVenster('${esc(o['ID'])}')">+ Factuur</button><button class="knop grijs klein" onclick="ovkVenster('${esc(o['ID'])}')">Wijzig</button></span></span></li>`;
+        <span style="display:flex;gap:6px">${o['Status'] === 'Offerte' ? `<button class="knop klein" onclick="offerteVenster('${esc(o['ID'])}')">✓ Beoordelen</button>`
+          : o['Status'] === 'Afgewezen' ? '' : `<button class="knop klein" onclick="kostenVenster('${esc(o['ID'])}')">+ Factuur</button>`}<button class="knop grijs klein" onclick="ovkVenster('${esc(o['ID'])}')">Wijzig</button></span></span></li>`;
   };
   $('#tab-overeenkomsten').innerHTML = `
     <div class="kpis">
-      <div class="kpi"><div class="l">Lopende overeenkomsten</div><div class="w">${actief.length}</div><div class="t">${S.overeenkomsten.filter(o => o['Status'] === 'Offerte').length} offerte(s)</div></div>
+      <div class="kpi ${S.overeenkomsten.some(o => o['Status'] === 'Offerte') ? 'oranje' : ''}"><div class="l">Lopende overeenkomsten</div><div class="w">${actief.length}</div><div class="t">${S.overeenkomsten.filter(o => o['Status'] === 'Offerte').length} offerte(s) wachten op besluit</div></div>
       <div class="kpi"><div class="l">Kosten volgens overeenkomsten</div><div class="w">${eur(jaarBedrag)}</div><div class="t">per jaar · ${eur(jaarBedrag / 12)} p/m</div></div>
       <div class="kpi oranje"><div class="l">Werkelijke kosten ${esc(jaar)}</div><div class="w">${eur(A.totaalWerkelijk)}</div><div class="t">waarvan ${eur(A.totaalDoorbelast)} door te belasten</div></div>
       <div class="kpi"><div class="l">Voorschotten ${esc(jaar)}</div><div class="w">${eur(A.totaalVoorschot)}</div><div class="t">servicekosten uit huurcontracten</div></div>
@@ -867,9 +870,76 @@ async function bewaarOvk(id) {
   try { D = await server('dashboardOvereenkomst', f); verwerk(); sluitAlles(); toast('Overeenkomst opgeslagen'); }
   catch (e) { toast(e.message, true); $('#oOpslaan').disabled = false; } finally { laden(false); }
 }
+const OFF_GROET = '\n\nMet vriendelijke groet,\n\nTeam Joure\nBuurtwonen · joure@buurtwonen.nl';
+function offerteMailTekst(o, ja) {
+  const aanhef = 'Beste ' + (o['Contactpersoon'] ? String(o['Contactpersoon']).split(' ')[0] : 'heer/mevrouw') + ',\n\n';
+  return ja ? aanhef + 'Hartelijk dank voor uw offerte voor ' + String(o['Omschrijving'] || '').toLowerCase() + ' bij Ulohôf in Joure. Hierbij geven wij u de opdracht conform de offerte.\n\n' +
+      'Wilt u ons laten weten wanneer u de eerste keer komt? Dan informeren wij de bewoners. Facturen graag per e-mail naar joure@buurtwonen.nl, met vermelding van Ulohôf Joure.' + OFF_GROET
+    : aanhef + 'Hartelijk dank voor uw offerte voor ' + String(o['Omschrijving'] || '').toLowerCase() + ' bij Ulohôf in Joure. Na afweging hebben wij besloten de opdracht op dit moment niet te gunnen.\n\nWij danken u voor de moeite.' + OFF_GROET;
+}
+function offerteVenster(id) {
+  const S = skD(), L = S.lijsten, o = S.overeenkomsten.find(x => x['ID'] === id); if (!o) return;
+  const v = k => esc(o[k] == null ? '' : o[k]);
+  openVenster(`<div class="kop"><h2>Offerte ${esc(o['ID'])} beoordelen</h2>${badge(o['Status'])}<button class="knop grijs klein" style="margin-left:auto" onclick="sluitAlles()">✕</button></div>
+    <div class="inh">
+      <dl class="dl"><dt>Leverancier</dt><dd><b>${esc(o['Leverancier'])}</b> ${o['Contactpersoon'] ? '· ' + esc(o['Contactpersoon']) : ''} ${mail(o['E-mail'])} ${tel(o['Telefoon'])}</dd>
+        <dt>Omschrijving</dt><dd>${esc(o['Omschrijving'])} · ${esc(o['Kostenpost'])}</dd>
+        <dt>Offerte</dt><dd>${o['Document'] ? `<a href="${esc(o['Document'])}" target="_blank">📄 Offerte openen</a>` : '<span class="dim">geen document gekoppeld</span>'}</dd>
+        ${o['Notitie'] ? `<dt>Notitie</dt><dd>${esc(o['Notitie'])}</dd>` : ''}</dl>
+      <div style="display:flex;gap:18px;margin:14px 0 4px;font-size:14px">
+        <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="oBes" value="goedkeuren" checked style="width:auto" onchange="offerteBesluitWissel()"> <b>Goedkeuren</b> → opdracht geven</label>
+        <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="oBes" value="afwijzen" style="width:auto" onchange="offerteBesluitWissel()"> <b>Afwijzen</b></label></div>
+      <div id="oJaBlok"><div class="velden">
+        <div class="veld"><label>Bedrag per keer (incl. btw)</label><input id="bBedrag" inputmode="decimal" value="${v('Bedrag per keer (incl. btw)')}" placeholder="uit de offerte"></div>
+        <div class="veld"><label>Frequentie</label><select id="bFreq" onchange="const k=skD().lijsten.frequenties[this.value];if(k)$('#bKeren').value=k">${opties(Object.keys(L.frequenties), o['Frequentie'] || 'Per kwartaal')}</select></div>
+        <div class="veld"><label>Keren per jaar</label><input id="bKeren" inputmode="decimal" value="${v('Keren per jaar')}"></div>
+        <div class="veld"><label>Opdrachtdatum</label><input type="date" id="bOpdr" value="${new Date().toISOString().slice(0, 10)}"></div>
+        <div class="veld"><label>Ingangsdatum</label><input type="date" id="bIn"></div>
+        <div class="veld"><label>Einddatum</label><input type="date" id="bEind"></div>
+        <div class="veld"><label>Opzegtermijn</label><input id="bOpzeg" placeholder="bijv. 1 maand"></div>
+        <div class="veld twee"><label>Verdeelsleutel servicekosten</label><select id="bSleutel">${opties(L.sleutels, o['Verdeelsleutel'] || L.sleutels[0])}</select></div>
+      </div></div>
+      <div class="velden" style="margin-top:10px">
+        <div class="veld"><label>Akkoord van</label><input id="bAkkoord" placeholder="naam (als iemand anders akkoord gaf)"></div>
+        <div class="veld twee"><label>Toelichting</label><input id="bNot" placeholder="bijv. prijs vergeleken met …"></div></div>
+      <div style="margin-top:12px;padding:10px 12px;background:var(--vlak);border-radius:8px;font-size:13px">
+        <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="bMailAan" style="width:auto" ${o['E-mail'] ? 'checked' : ''} onchange="$('#bMailBlok').style.display=this.checked?'block':'none'"> <b>Bericht aan de leverancier</b></label>
+        <div id="bMailBlok" style="display:${o['E-mail'] ? 'block' : 'none'};margin-top:8px">
+          <input id="bMailNaar" value="${v('E-mail')}" placeholder="e-mailadres" style="margin-bottom:6px;width:100%">
+          <input id="bMailOnd" value="${esc('Opdracht ' + String(o['Omschrijving'] || '').toLowerCase() + ' – Ulohôf Joure')}" style="margin-bottom:6px;width:100%">
+          <textarea id="bMail" style="min-height:170px;width:100%">${esc(offerteMailTekst(o, true))}</textarea>
+          <div style="display:flex;gap:14px"><label style="display:flex;gap:6px;align-items:center"><input type="radio" name="bMM" value="concept" checked style="width:auto"> als concept (afmaken in Gmail)</label>
+          <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="bMM" value="versturen" style="width:auto"> direct mailen</label></div></div></div>
+    </div>
+    <div class="voet"><button class="knop grijs" onclick="sluitAlles()">Annuleren</button><button class="knop" id="bOpslaan" onclick="bewaarOfferteBesluit('${esc(id)}')">Goedkeuren</button></div>`);
+  $('#bMail').addEventListener('input', () => { $('#bMail').dataset.handmatig = '1'; });
+}
+function offerteBesluitWissel() {
+  const ja = document.querySelector('input[name=oBes]:checked').value === 'goedkeuren';
+  const o = skD().overeenkomsten.find(x => x['ID'] === ($('#venster h2').textContent.match(/OVK-\d+/) || [])[0]) || {};
+  $('#oJaBlok').style.display = ja ? 'block' : 'none';
+  $('#bOpslaan').textContent = ja ? 'Goedkeuren' : 'Afwijzen';
+  if (!$('#bMail').dataset.handmatig) $('#bMail').value = offerteMailTekst(o, ja);
+  $('#bMailOnd').value = (ja ? 'Opdracht ' : 'Uw offerte ') + String(o['Omschrijving'] || '').toLowerCase() + ' – Ulohôf Joure';
+}
+async function bewaarOfferteBesluit(id) {
+  const g = s => $(s).value.trim(), ja = document.querySelector('input[name=oBes]:checked').value === 'goedkeuren';
+  const f = { id: id, besluit: ja ? 'goedkeuren' : 'afwijzen', akkoordVan: g('#bAkkoord'), notitie: g('#bNot'),
+    bedrag: g('#bBedrag'), frequentie: g('#bFreq'), keren: g('#bKeren'), opdrachtdatum: g('#bOpdr'), ingangsdatum: g('#bIn'), einddatum: g('#bEind'),
+    opzegtermijn: g('#bOpzeg'), verdeelsleutel: g('#bSleutel'), mail: null };
+  if ($('#bMailAan').checked) {
+    f.mail = { aan: g('#bMailNaar'), onderwerp: g('#bMailOnd'), tekst: $('#bMail').value, modus: document.querySelector('input[name=bMM]:checked').value };
+    if (!f.mail.aan) { toast('Vul het e-mailadres van de leverancier in', true); return; }
+  }
+  if (ja && !f.bedrag && !confirm('Er is nog geen bedrag ingevuld. Toch goedkeuren?')) return;
+  if (!ja && !confirm('Offerte ' + id + ' afwijzen?')) return;
+  $('#bOpslaan').disabled = true; laden(true, ja ? 'Goedkeuren…' : 'Afwijzen…');
+  try { const r = await server('dashboardOfferteBesluit', f); D = r.gegevens; verwerk(); sluitAlles(); toast(r.tekst); }
+  catch (e) { toast(e.message, true); $('#bOpslaan').disabled = false; } finally { laden(false); }
+}
 function kostenVenster(ovkId) {
   const S = skD(), L = S.lijsten, o = ovkId ? S.overeenkomsten.find(x => x['ID'] === ovkId) : null;
-  const ovkOpties = '<option value="">– geen (losse kosten) –</option>' + S.overeenkomsten.filter(x => x['Status'] !== 'Offerte' || x['ID'] === ovkId)
+  const ovkOpties = '<option value="">– geen (losse kosten) –</option>' + S.overeenkomsten.filter(x => (x['Status'] !== 'Offerte' && x['Status'] !== 'Afgewezen') || x['ID'] === ovkId)
     .map(x => `<option value="${esc(x['ID'])}" ${o && x['ID'] === o['ID'] ? 'selected' : ''}>${esc(x['ID'])} – ${esc(x['Leverancier'])}: ${esc(x['Omschrijving'])}</option>`).join('');
   openVenster(`<div class="kop"><h2>Kosten boeken (factuur)</h2><button class="knop grijs klein" style="margin-left:auto" onclick="sluitAlles()">✕</button></div>
     <div class="inh"><div class="velden">
@@ -986,6 +1056,39 @@ function vulKlacht(el) {
     b.querySelector('.kTitel').value.trim(), telRuw.split('(')[0].split('/')[0].trim());
 }
 
+/* Offerte in Post herkennen en velden voorinvullen (sinds 1.17.0) */
+const isOfferteMail = p => /offerte|opdrachtbevestiging|overeenkomst|contractvoorstel|prijsopgave/i.test((p['Onderwerp'] || '') + ' ' + String(p['Tekst'] || '').slice(0, 300));
+function raadKostenpost(t) {
+  const r = [[/glas|ramen|gevel/i, 'Glasbewassing'], [/schoonma/i, 'Schoonmaak algemene ruimten'], [/energie|stroom|elektr|gas\b/i, 'Energie algemene ruimten'],
+    [/water/i, 'Water algemene ruimten'], [/tuin|groen|terrein/i, 'Tuin- en terreinonderhoud'], [/lift|brand|deur|install/i, 'Onderhoud installaties (lift, brand, deuren)'],
+    [/afval|container/i, 'Afval & containers'], [/huismeester|beheer/i, 'Huismeester / beheer']];
+  const x = r.find(([re]) => re.test(t)); return x ? x[1] : 'Overig';
+}
+function raadOfferte(p) {
+  const ond = p['Onderwerp'] || '', tekst = String(p['Tekst'] || '');
+  let lev = (ond.match(/(?:offerte|opdrachtbevestiging|overeenkomst)\s+(?:van|door)\s+(.+)$/i) || [])[1] || '';
+  if (!lev) { const dom = (String(p['E-mail'] || '').split('@')[1] || '').split('.')[0]; lev = dom ? dom.charAt(0).toUpperCase() + dom.slice(1) : ''; }
+  const oms = ((tekst.match(/Betreft:?\s*(.+?)(?:\s{2,}|\s+(?:Geachte|Beste|Dag|Hallo)\b|\n|$)/i) || [])[1] || ond).trim();
+  const tel = (tekst.match(/(?:\+31|0)[1-9][\d\s-]{7,12}\d/) || [])[0] || '';
+  return { leverancier: lev.trim(), omschrijving: oms, kostenpost: raadKostenpost(ond + ' ' + oms + ' ' + tekst.slice(0, 500)), telefoon: tel };
+}
+function offerteBlok(p) {
+  const L = skD().lijsten, r = raadOfferte(p);
+  return `<div class="velden">
+    <div class="veld"><label>Leverancier *</label><input id="pOfLev" value="${esc(r.leverancier)}"></div>
+    <div class="veld twee"><label>Omschrijving</label><input id="pOfOms" value="${esc(r.omschrijving)}"></div>
+    <div class="veld"><label>Kostenpost</label><select id="pOfPost">${opties(L.kostenposten, r.kostenpost)}</select></div>
+    <div class="veld"><label>Frequentie</label><select id="pOfFreq" onchange="const k=skD().lijsten.frequenties[this.value];if(k)$('#pOfKeren').value=k">${opties(Object.keys(L.frequenties), 'Per kwartaal')}</select></div>
+    <div class="veld"><label>Keren per jaar</label><input id="pOfKeren" inputmode="decimal" value="${esc(L.frequenties['Per kwartaal'] || '')}"></div>
+    <div class="veld"><label>Bedrag per keer (incl. btw)</label><input id="pOfBedrag" inputmode="decimal" placeholder="uit de offerte (mag later)"></div>
+    <div class="veld twee"><label>Verdeelsleutel servicekosten</label><select id="pOfSleutel">${opties(L.sleutels, L.sleutels[0])}</select></div>
+    <div class="veld"><label>Contactpersoon</label><input id="pOfCp" value="${esc(p['Van'] || '')}"></div>
+    <div class="veld"><label>Telefoon</label><input id="pOfTel" value="${esc(r.telefoon)}"></div>
+    <div class="veld"><label>E-mail</label><input id="pOfMail" value="${esc(p['E-mail'] || '')}"></div>
+    <div class="veld vol"><label>Notitie</label><input id="pOfNot" placeholder="bijv. geldig tot …, inclusief/exclusief …"></div></div>
+    <div class="dim" style="margin-top:6px">${p['Bijlagen'] ? '📎 De bijlagen (offerte) gaan naar Drive: 03 Partijen &amp; overeenkomsten / leverancier.' : 'Geen bijlagen bij dit bericht.'} Status wordt <b>Offerte</b>; goedkeuren of afwijzen doe je daarna bij Overeenkomsten.</div>`;
+}
+
 function postVenster(id) {
   const p = postAlle().find(x => x['Post ID'] === id); if (!p) return;
   const open = p['Status'] === 'Te behandelen';
@@ -1024,10 +1127,12 @@ function postVenster(id) {
           <input id="pAlMailOnd" value="${esc('Re: ' + (p['Onderwerp'] || ''))}" style="margin-bottom:6px;width:100%"><textarea id="pAlMail" style="min-height:110px;width:100%">${esc(postAanhef(null, p['Van']) + '\n\n' + POST_GROET)}</textarea>
           <div style="display:flex;gap:14px"><label style="display:flex;gap:6px;align-items:center"><input type="radio" name="pAlM" value="concept" checked style="width:auto"> als concept (afmaken in Gmail)</label>
           <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="pAlM" value="versturen" style="width:auto"> direct mailen</label></div></div>`)}
+      ${sectie('Of', '📑', 'Offerte / overeenkomst', 'vastleggen bij Overeenkomsten; daarna goedkeuren of afwijzen', offerteBlok(p))}
       <label style="display:flex;gap:6px;align-items:center;margin-top:12px;font-size:13px"><input type="checkbox" id="pWeg" style="width:auto"> mail daarna naar de prullenbak in Gmail</label>
       </div>
       <div class="voet"><button class="knop grijs" onclick="sluitAlles()">Annuleren</button><button class="knop grijs" onclick="postAfhandelen('${esc(id)}', true)">Geen actie</button><button class="knop" id="pOpslaan" onclick="postAfhandelen('${esc(id)}', false)">Afhandelen</button></div>`
       : `</div><div class="voet"><button class="knop grijs" onclick="sluitAlles()">Sluiten</button></div>`}`);
+  if (open && isOfferteMail(p)) { $('#pAOf').checked = true; $('#pBOf').style.display = 'block'; }
   document.querySelectorAll('.pk .kTitel').forEach(vulKlacht);
   document.querySelectorAll('.kBewTekst').forEach(t => t.addEventListener('input', () => { t.dataset.handmatig = '1'; }));
   $('#pKlachten') && $('#pKlachten').addEventListener('input', e => { if (e.target.classList.contains('kBewTekst')) e.target.dataset.handmatig = '1'; });
@@ -1068,7 +1173,13 @@ async function postAfhandelen(id, geenActie) {
       f.algemeen = { notitie: $('#pAlNot').value.trim(), mailOnderwerp: $('#pAlMailOnd').value.trim(), mailTekst: a.tekst, mailModus: a.modus };
       if (!f.algemeen.notitie && !f.algemeen.mailTekst) { toast('Vul bij algemeen een notitie in of vink het antwoord aan', true); return; }
     }
-    if (!f.klachten.length && !f.sociaal && !f.algemeen) { toast('Kies klacht, sociaal en/of algemeen — of klik op Geen actie', true); return; }
+    if ($('#pAOf') && $('#pAOf').checked) {
+      const g = s => $(s).value.trim();
+      f.offerte = { leverancier: g('#pOfLev'), omschrijving: g('#pOfOms'), kostenpost: g('#pOfPost'), frequentie: g('#pOfFreq'), bedrag: g('#pOfBedrag'),
+        keren: g('#pOfKeren'), verdeelsleutel: g('#pOfSleutel'), contactpersoon: g('#pOfCp'), telefoon: g('#pOfTel'), email: g('#pOfMail'), notitie: g('#pOfNot') };
+      if (!f.offerte.leverancier) { toast('Vul bij de offerte de leverancier in', true); return; }
+    }
+    if (!f.klachten.length && !f.sociaal && !f.algemeen && !f.offerte) { toast('Kies klacht, sociaal, algemeen en/of offerte — of klik op Geen actie', true); return; }
     if ((f.klachten.length || f.sociaal) && !f.woning) { toast('Kies eerst de woning', true); return; }
   } else if (!confirm('Bericht ' + id + ' afsluiten zonder actie?' + (f.mailWeg ? ' De mail gaat naar de prullenbak.' : ''))) return;
   if ($('#pOpslaan')) $('#pOpslaan').disabled = true;

@@ -16,6 +16,7 @@ const ENERGIE = {
   TAB: "Energie",
   LABEL: "projecten/001 Joure/Energie",
   ZOEK: "from:vandebron.nl",
+  VANAF: "2025/01/01",          // oudere rekeningen zijn niet nodig voor de afrekeningen
   LEVERANCIER: "Vandebron",
   MAP: "Energie",
   KOP: ["ID", "Factuurdatum", "Factuurnummer", "Leverancier", "EAN", "Woning", "Soort", "Periode van", "Periode tot",
@@ -23,7 +24,7 @@ const ENERGIE = {
   SOORTEN: ["Gemeenschappelijke ruimte (nr. 9)", "Algemeen (lift + entree)", "Leegstand woning", "Overig / onbekend"],
   STATUSSEN: ["Te controleren", "Geboekt", "Geregistreerd", "Genegeerd"],
   PROP_ALGEMEEN: "eanAlgemeen",
-  MAX_MS: 240000
+  MAX_MS: 100000               // per klik; daarna verder met de volgende klik (de web-app mag max. 6 minuten)
 };
 
 // ---------------------------------------------------------------- Ophalen uit Gmail
@@ -55,28 +56,32 @@ function energieOphalen_() {
   try {
     energieMigratie_();
     const label = gmailLabel_(ENERGIE.LABEL);
-    const threads = [];
-    for (let s = 0; s < 500; s += 100) {
-      const p = GmailApp.search(ENERGIE.ZOEK, s, 100);
-      threads.push.apply(threads, p);
-      if (p.length < 100) break;
-    }
-    // label zetten (alleen waar het nog ontbreekt)
-    const zonder = threads.filter(t => !t.getLabels().some(l => l.getName() === label.getName()));
+    const zoek = (q) => { const l = []; for (let s = 0; s < 500; s += 100) { const p = GmailApp.search(q, s, 100); l.push.apply(l, p); if (p.length < 100) break; } return l; };
+    // label zetten: Gmail zoekt zelf wat het label nog mist (snel, geen controle per draad)
+    const zonder = zoek(ENERGIE.ZOEK + " -label:" + labelZoekvorm_(label.getName()));
     for (let i = 0; i < zonder.length; i += 100) { label.addToThreads(zonder.slice(i, i + 100)); }
     r.gelabeld = zonder.length;
+    const threads = zoek(ENERGIE.ZOEK + " has:attachment after:" + ENERGIE.VANAF);
 
-    const bekend = {};
-    leesTabel_(ENERGIE.TAB).forEach(x => { if (x["Bron"]) bekend[x["Bron"]] = 1; });
+    // al verwerkte berichten overslaan zonder ze te openen
+    const bekend = {}, bekendBericht = {};
+    leesTabel_(ENERGIE.TAB).forEach(x => { if (x["Bron"]) { bekend[x["Bron"]] = 1; bekendBericht[String(x["Bron"]).split("#")[0]] = 1; } });
     const map = energieMap_();
     const eanIndex = eanIndex_();
     const taken = [];
-    threads.forEach(t => t.getMessages().forEach(m => m.getAttachments().forEach(a => {
-      if (!/pdf/i.test(a.getContentType()) && !/\.pdf$/i.test(a.getName())) return;
-      const bron = m.getId() + "#" + a.getName();
-      if (!bekend[bron]) taken.push({ m: m, a: a, bron: bron });
-    })));
-    taken.sort((x, y) => x.m.getDate() - y.m.getDate());
+    threads.forEach(t => {
+      if (Date.now() - start > ENERGIE.MAX_MS / 2) return;
+      t.getMessages().forEach(m => {
+        if (bekendBericht[m.getId()]) return;
+        m.getAttachments().forEach(a => {
+          if (!/pdf/i.test(a.getContentType()) && !/\.pdf$/i.test(a.getName())) return;
+          const bron = m.getId() + "#" + a.getName();
+          if (!bekend[bron]) taken.push({ m: m, a: a, bron: bron });
+        });
+      });
+    });
+    // nieuwste eerst: die zijn nodig voor de lopende afrekening
+    taken.sort((x, y) => y.m.getDate() - x.m.getDate());
     for (let i = 0; i < taken.length; i++) {
       if (Date.now() - start > ENERGIE.MAX_MS) { r.rest = taken.length - i; break; }
       const k = taken[i];

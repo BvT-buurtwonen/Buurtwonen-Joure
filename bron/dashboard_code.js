@@ -1005,7 +1005,7 @@ function energieKaart() {
     </tbody></table></div></div>`;
 }
 async function energieOphalen() {
-  laden(true, 'Vandebron-facturen ophalen en lezen… (kan een paar minuten duren)');
+  laden(true, 'Vandebron-facturen ophalen en lezen… (max. ± 2 minuten per keer)');
   try { const r = await server('dashboardEnergieOphalen'); D = r.gegevens; verwerk(); UI.eFilter = 'Te controleren'; tOvereenkomsten(); toast(r.tekst, /Niet gelukt/.test(r.tekst)); }
   catch (e) { toast(e.message, true); } finally { laden(false); }
 }

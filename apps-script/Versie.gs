@@ -3,9 +3,16 @@
  * Bij elke nieuwe versie: VERSIE ophogen, regel bovenaan VERSIEGESCHIEDENIS,
  * en zo nodig een migratie (eenmalige aanpassing van tabbladen) toevoegen.
  */
-const VERSIE = "1.18.1";
+const VERSIE = "1.18.2";
 
 const VERSIEGESCHIEDENIS = [
+  {
+    versie: "1.18.2", datum: "2026-12-04",
+    wijzigingen: [
+      "Energierekeningen ophalen is sneller: alleen rekeningen vanaf 2025, al verwerkte mails worden niet meer geopend, nieuwste eerst",
+      "Per klik maximaal ±2 minuten; zijn er meer rekeningen, dan meldt het dashboard hoeveel er nog zijn en ga je met de volgende klik verder"
+    ]
+  },
   {
     versie: "1.18.1", datum: "2026-12-04",
     wijzigingen: [

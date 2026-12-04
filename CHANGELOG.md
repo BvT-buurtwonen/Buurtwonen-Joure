@@ -2,6 +2,12 @@
 
 Gegenereerd uit `apps-script/Versie.gs` (VERSIEGESCHIEDENIS).
 
+## 1.19.2 – 2026-12-04
+
+- Woningpaneel: onder 'Energie' staan nu ook de energiedocumenten uit de woningmap (bijv. 'eindafrekening energie'), naast de ingelezen Vandebron-rekeningen
+- Woningen: de toelichtingsregel onder de tabel ("Bron: 001_Joure_Woninggegevens…") verschijnt niet meer als woningkaart
+- Energie: standaardbijlagen bij een Vandebron-contract (zoals 'Bijlage A – Leveringsvoorwaarden') worden niet meer als rekening ingelezen; de knop 'Alles behalve nr. 9 vastleggen' zet de al ingelezen exemplaren op Genegeerd
+
 ## 1.19.1 – 2026-12-04
 
 - Energie: een vastgelegde rekening kan nu worden gewijzigd (knop Wijzig in de lijst en in het woningpaneel), bijv. van woning naar nr. 9; de EAN gaat mee

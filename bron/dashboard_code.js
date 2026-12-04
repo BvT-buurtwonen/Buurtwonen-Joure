@@ -1205,11 +1205,15 @@ async function bewaarEnergie(id, negeren) {
   try { const r = await server('dashboardEnergieVerwerken', f); D = r.gegevens; verwerk(); sluitAlles(); toast(r.tekst); }
   catch (e) { toast(e.message, true); } finally { laden(false); }
 }
+const ENERGIE_DOC = /energie|vandebron|eindafrekening|jaarafrekening|meterstand|stroom/i;
 function energieBlokWoning(nr) {
   const l = enD().regels.filter(r => String(r['Woning']) === String(nr) && r['Status'] !== 'Genegeerd')
     .sort((a, b) => String(b['Factuurdatum']).localeCompare(String(a['Factuurdatum'])));
-  if (!l.length) return '';
-  return `<h3>Energierekeningen (${l.length})</h3><ul class="lijst">${l.map(r => `<li><span class="tx"><b>${r['Bedrag (incl. btw)'] !== '' && r['Bedrag (incl. btw)'] != null ? eur2(r['Bedrag (incl. btw)']) : /contract/i.test(r['Opmerking'] || '') ? 'Contract' : 'Document'}</b> · ${esc(r['Soort'])}
+  // ook energiedocumenten uit de woningmap (bijv. een eindafrekening die niet via Vandebron-mail binnenkwam)
+  const docs = (D.documenten || []).filter(d => String(d.Woning) === String(nr) && ENERGIE_DOC.test(d.Bestand || ''));
+  if (!l.length && !docs.length) return '';
+  return `<h3>Energie (${l.length + docs.length})</h3><ul class="lijst">${docs.map(d => `<li><span class="tx"><a target="_blank" href="${esc(d.Link)}"><b>${esc(d.Bestand)}</b></a>
+    <small>document in de woningmap · ${esc(d.Soort || '')}${d.Gewijzigd ? ' · ' + dat(d.Gewijzigd) : ''}</small></span><a class="knop grijs klein" href="${esc(d.Link)}" target="_blank">openen</a></li>`).join('')}${l.map(r => `<li><span class="tx"><b>${r['Bedrag (incl. btw)'] !== '' && r['Bedrag (incl. btw)'] != null ? eur2(r['Bedrag (incl. btw)']) : /contract/i.test(r['Opmerking'] || '') ? 'Contract' : 'Document'}</b> · ${esc(r['Soort'])}
     <small>${esc(r['ID'])} · factuur ${esc(r['Factuurnummer'])} van ${dat(r['Factuurdatum'])}${enPeriode(r) ? ' · ' + enPeriode(r) : ''}${r['Verbruik (kWh)'] ? ' · ' + esc(r['Verbruik (kWh)']) + ' kWh' : ''}</small></span>
     <span style="display:flex;gap:6px">${r['Document'] ? `<a class="knop grijs klein" href="${esc(r['Document'])}" target="_blank">pdf</a>` : ''}${r['Status'] !== 'Geboekt' ? `<button class="knop grijs klein" onclick="energieVenster('${esc(r['ID'])}')">Wijzig</button>` : ''}</span></li>`).join('')}</ul>`;
 }

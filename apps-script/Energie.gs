@@ -24,6 +24,8 @@ const ENERGIE = {
   SOORTEN: ["Gemeenschappelijke ruimte (nr. 9)", "Algemeen (lift + entree)", "Leegstand woning", "Overig / onbekend"],
   STATUSSEN: ["Te controleren", "Geboekt", "Geregistreerd", "Genegeerd"],
   PROP_ALGEMEEN: "eanAlgemeen",
+  // standaardbijlagen bij een contract-mail: geen rekening, niet inlezen
+  GEEN_REKENING: /voorwaarden|bijlage\s*[a-z]\b|herroeping|privacy|tarievenblad|productvoorwaarden/i,
   MAX_MS: 100000               // per klik; daarna verder met de volgende klik (de web-app mag max. 6 minuten)
 };
 
@@ -75,6 +77,7 @@ function energieOphalen_() {
         if (bekendBericht[m.getId()]) return;
         m.getAttachments().forEach(a => {
           if (!/pdf/i.test(a.getContentType()) && !/\.pdf$/i.test(a.getName())) return;
+          if (ENERGIE.GEEN_REKENING.test(a.getName())) return;
           const bron = m.getId() + "#" + a.getName();
           if (!bekend[bron]) taken.push({ m: m, a: a, bron: bron });
         });
@@ -273,12 +276,16 @@ function dashboardEnergieVerwerken(f) {
 function dashboardEnergieAllesVastleggen() {
   vereisBeheerder_(); voerMigratiesUit_();
   const lock = LockService.getDocumentLock(); lock.waitLock(20000);
-  const start = Date.now(), r = { vastgelegd: 0, nr9: 0, onbekend: 0, rest: 0 };
+  const start = Date.now(), r = { vastgelegd: 0, nr9: 0, onbekend: 0, rest: 0, voorwaarden: 0 };
   try {
     const idx = eanIndex_();
     const open = leesTabel_(ENERGIE.TAB).filter(x => x["ID"] && x["Status"] === "Te controleren");
     for (let i = 0; i < open.length; i++) {
       const x = open[i], zet = (k, v) => zetCel_(ENERGIE.TAB, x._rij, k, v);
+      // voorwaarden en andere standaardbijlagen bij een contract: geen rekening
+      if (ENERGIE.GEEN_REKENING.test(String(x["Bron"] || "").split("#").slice(1).join("#"))) {
+        zet("Status", "Genegeerd"); zet("Opmerking", "standaardbijlage (voorwaarden) – geen rekening"); r.voorwaarden++; continue;
+      }
       let nr = Number(x["Woning"]) || 0;
       if (!nr) {
         if (Date.now() - start > ENERGIE.MAX_MS) { r.rest = open.length - i; break; }
@@ -295,9 +302,10 @@ function dashboardEnergieAllesVastleggen() {
       if (CONFIG.MELDINGEN.GEEN_WONING.indexOf(nr) >= 0) { zet("Soort", ENERGIE.SOORTEN[0]); r.nr9++; continue; }
       zet("Soort", ENERGIE.SOORTEN[2]); zet("Status", "Geregistreerd"); r.vastgelegd++;
     }
-    if (r.vastgelegd) logRegel_("Energie", "", "", "", r.vastgelegd + " energierekening(en) als historie vastgelegd bij het bouwnummer");
+    if (r.vastgelegd || r.voorwaarden) logRegel_("Energie", "", "", "", r.vastgelegd + " energierekening(en) als historie vastgelegd bij het bouwnummer; " + r.voorwaarden + " voorwaarden-bijlage(n) genegeerd");
   } finally { lock.releaseLock(); }
   const tekst = r.vastgelegd + " rekening(en) vastgelegd bij het bouwnummer." +
+    (r.voorwaarden ? " " + r.voorwaarden + " standaardbijlage(n) (voorwaarden) genegeerd." : "") +
     (r.nr9 ? " " + r.nr9 + " van nr. 9 staan nog open (boeken als servicekosten)." : "") +
     (r.onbekend ? " Bij " + r.onbekend + " is geen bouwnummer gevonden: open ze met Controleren." : "") +
     (r.rest ? " Nog " + r.rest + " te doen: klik nog een keer." : "");

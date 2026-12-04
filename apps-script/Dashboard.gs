@@ -110,7 +110,8 @@ function leesLaatste_(naam, n) {
 
 function bouwDashboardGegevens_() {
   const T = CONFIG.TABBLADEN;
-  const woningen = leesTabel_(T.WONINGEN).filter(w => w["Nr"] !== "" && w["Nr"] !== null);
+  // alleen echte woningen (een nummer); toelichtingsregels onder de tabel ("Bron: …") niet meenemen
+  const woningen = leesTabel_(T.WONINGEN).filter(w => w["Nr"] !== "" && w["Nr"] !== null && Number.isInteger(Number(w["Nr"])));
   const huurders = leesTabel_(T.HUURDERS).filter(h => h["Huurder ID"]);
   const contracten = leesTabel_(T.CONTRACTEN).filter(c => c["Contract ID"] && c["Woning"] !== "");
   const meldingen = leesTabel_(T.MELDINGEN).filter(m => m["Melding ID"]).map(m => Object.assign(m, { opvolgenNu: !!moetOpvolgen_(m) }));

@@ -3,10 +3,18 @@
  * Bij elke nieuwe versie: VERSIE ophogen, regel bovenaan VERSIEGESCHIEDENIS,
  * en zo nodig een migratie (eenmalige aanpassing van tabbladen) toevoegen.
  */
-const VERSIE = "1.19.1";
+const VERSIE = "1.19.2";
 
 // Alleen de laatste vijf versies; de volledige geschiedenis staat in CHANGELOG.md.
 const VERSIEGESCHIEDENIS = [
+  {
+    versie: "1.19.2", datum: "2026-12-04",
+    wijzigingen: [
+      "Woningpaneel: onder 'Energie' staan nu ook de energiedocumenten uit de woningmap (bijv. 'eindafrekening energie'), naast de ingelezen Vandebron-rekeningen",
+      "Woningen: de toelichtingsregel onder de tabel (\"Bron: 001_Joure_Woninggegevens…\") verschijnt niet meer als woningkaart",
+      "Energie: standaardbijlagen bij een Vandebron-contract (zoals 'Bijlage A – Leveringsvoorwaarden') worden niet meer als rekening ingelezen; de knop 'Alles behalve nr. 9 vastleggen' zet de al ingelezen exemplaren op Genegeerd"
+    ]
+  },
   {
     versie: "1.19.1", datum: "2026-12-04",
     wijzigingen: [
@@ -40,15 +48,6 @@ const VERSIEGESCHIEDENIS = [
     versie: "1.18.1", datum: "2026-12-04",
     wijzigingen: [
       "Dashboard en sheet startten niet ('MAANDEN_NL_ has already been declared'): dubbele naam in Energie.gs hernoemd; nieuwe controle tools/controleer_namen.py voorkomt dit voortaan"
-    ]
-  },
-  {
-    versie: "1.18.0", datum: "2026-12-04",
-    wijzigingen: [
-      "Energierekeningen (Vandebron): knop 'Vandebron-facturen ophalen' (Overeenkomsten) en menu-onderdeel – zet het label 'projecten/001 Joure/Energie', bewaart de pdf's in Drive (04 Financieel/Energie) en leest factuurnummer, datum, EAN, periode, verbruik en bedrag",
-      "EAN wordt gekoppeld aan het bouwnummer (kolom EAN-code in Woningen): nr. 9 = gemeenschappelijke ruimte, een EAN die bij geen woning hoort = lift + entree, overige = leegstand woning",
-      "Na controle: nr. 9 en lift + entree worden geboekt als servicekosten (gelijk per woning doorbelast); leegstandsrekeningen worden alleen per bouwnummer vastgelegd en staan in het woningpaneel",
-      "Nieuw tabblad Energie in de sheet"
     ]
   }
 ];

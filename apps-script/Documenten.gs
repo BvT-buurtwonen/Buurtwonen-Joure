@@ -162,7 +162,7 @@ function koppelDocumenten_(bronId) {
   const tab = DOC.TAB;
   const mappen = woningmappen_();
   const bouwNaarNr = {};
-  leesTabel_(CONFIG.TABBLADEN.WONINGEN).forEach(w => { if (w["Bouwnr"] !== "" && w["Nr"] !== "") bouwNaarNr[String(w["Bouwnr"])] = Number(w["Nr"]); });
+  leesTabel_(CONFIG.TABBLADEN.WONINGEN).forEach(w => { if (w["Bouwnr"] !== "" && Number.isInteger(Number(w["Nr"])) && w["Nr"] !== "") bouwNaarNr[String(w["Bouwnr"])] = Number(w["Nr"]); });
   const opId = {}, opBron = {};
   leesTabel_(tab).forEach(d => { if (d["Bestand ID"]) opId[d["Bestand ID"]] = d; if (d["Bron ID"]) opBron[d["Bron ID"]] = d; });
   const res = { verplaatst: 0, gekopieerd: 0, nieuw: 0, totaal: 0, overgeslagen: [], contractLinks: 0, klaar: true, dossierUrl: dossiermap_().getUrl() };

@@ -97,8 +97,8 @@ function energieOphalen_() {
           "EAN": ind.ean, "Woning": ind.woning, "Soort": ind.soort, "Periode van": v.van || "", "Periode tot": v.tot || "",
           "Verbruik (kWh)": v.kwh === null ? "" : v.kwh, "Bedrag (incl. btw)": v.bedrag === null ? "" : v.bedrag, "Status": "Te controleren",
           "Document": bestand.getUrl(), "Bron": k.bron,
-          "Opmerking": [v.eans.length > 1 ? "meerdere EAN's op de factuur: " + v.eans.join(", ") : "", !tekst ? "pdf niet leesbaar: zelf invullen" : "",
-            v.bedrag === null ? "bedrag niet gevonden" : ""].filter(String).join("; "),
+          "Opmerking": [v.contract ? "contract (geen factuur)" : "", v.eans.length > 1 ? "meerdere EAN's: " + v.eans.join(", ") : "", !tekst ? "pdf niet leesbaar: zelf invullen" : "",
+            v.bedrag === null && !v.contract ? "bedrag niet gevonden" : ""].filter(String).join("; "),
           "Ingelezen op": new Date(), "Door": Session.getActiveUser().getEmail() || ""
         });
         bekend[k.bron] = 1; r.nieuw++;
@@ -169,9 +169,11 @@ function leesEnergiefactuur_(tekst, mailDatum) {
   if (bedrag === null) bedrag = bedragNa(new RegExp("te\\s+(?:betalen|ontvangen)[^\\d€-]{0,40}" + B, "i"));
   if (bedrag !== null && /te\s+ontvangen/i.test(t) && !/te\s+betalen/i.test(t) && bedrag > 0) bedrag = -bedrag; // terugbetaling
   const kwhM = t.match(/(?:totaal\s+)?verbruik[^\d]{0,40}(\d{1,3}(?:\.\d{3})*|\d+)\s*kWh/i) || t.match(/(\d{1,3}(?:\.\d{3})*|\d+)\s*kWh/i);
-  const hn = (t.match(/Uloh[oóô]f\s*(\d{1,2})\b/i) || [])[1];
+  // Alleen het leverings-/aansluitadres telt: het postadres van Buurtwonen is ook "Ulohof 9".
+  const hn = (t.match(/(?:levering|aansluit|verbruik)\w*\s*adres[^\n]{0,120}?Uloh[oóô]f\s*(\d{1,2})\b/i) || [])[1];
+  const contract = /dynamisch contract|contractbevestiging|bevestiging van je contract|welkom bij vandebron/i.test(t);
   return {
-    huisnr: hn ? Number(hn) : null,
+    huisnr: hn ? Number(hn) : null, contract: contract,
     eans: eans, factuurnummer: fn, datum: fd || mailDatum || null,
     van: per ? nlDatum_(per[1]) : null, tot: per ? nlDatum_(per[2]) : null,
     bedrag: bedrag, kwh: kwhM ? Number(kwhM[1].replace(/\./g, "")) : null
@@ -196,6 +198,9 @@ function algemeneEans_() {
 
 function deelEanIn_(eans, idx, huisnr) {
   const alg = algemeneEans_();
+  // meerdere EAN's van verschillende woningen: niet raden, zelf kiezen bij controle
+  const woningen = eans.filter(e => idx[e] !== undefined).map(e => idx[e]).filter((n, i, a) => a.indexOf(n) === i);
+  if (woningen.length > 1) return { ean: "", woning: "", soort: ENERGIE.SOORTEN[3] };
   const bij = eans.find(e => idx[e] !== undefined);
   if (bij) {
     const nr = idx[bij];
@@ -236,8 +241,7 @@ function dashboardEnergieVerwerken(f) {
     if (f.negeren) {
       zet("Status", "Genegeerd");
       tekst = f.id + " genegeerd";
-    } else if (f.soort === ENERGIE.SOORTEN[0] || f.soort === ENERGIE.SOORTEN[1]) {
-      if (bedrag === null) throw new Error("Vul het bedrag in.");
+    } else if ((f.soort === ENERGIE.SOORTEN[0] || f.soort === ENERGIE.SOORTEN[1]) && bedrag !== null) {
       if (!f.factuurdatum) throw new Error("Vul de factuurdatum in.");
       const per = [f.periodeVan, f.periodeTot].filter(String).map(d => d.split("-").reverse().join("-")).join(" t/m ");
       const sk = boekKostenregel_({
@@ -254,7 +258,7 @@ function dashboardEnergieVerwerken(f) {
       tekst = f.id + " geboekt als servicekosten (" + sk + ")";
     } else {
       zet("Status", "Geregistreerd");
-      tekst = f.id + " geregistreerd" + (f.woning ? " bij Ulohôf " + f.woning : "");
+      tekst = f.id + " geregistreerd" + (f.woning ? " bij Ulohôf " + f.woning : (f.soort ? " (" + f.soort + ")" : ""));
     }
     logRegel_("Energie", f.woning || "", "", "", tekst + (bedrag !== null ? " – € " + bedrag : "") + (f.factuurnummer ? " (factuur " + f.factuurnummer + ")" : ""));
   } finally { lock.releaseLock(); }

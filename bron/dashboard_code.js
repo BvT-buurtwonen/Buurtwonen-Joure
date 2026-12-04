@@ -1097,7 +1097,8 @@ function energieKaart() {
         <td class="nw">${r['Woning'] ? '<b>Ulohôf ' + esc(r['Woning']) + '</b><br>' : ''}<span class="dim">${esc(r['EAN'])}</span></td><td>${esc(r['Soort'])}</td>
         <td class="nw">${enPeriode(r)}</td><td class="num">${esc(r['Verbruik (kWh)'])}</td><td class="num nw">${eur2(r['Bedrag (incl. btw)'])}</td>
         <td><span class="badge ${({ 'Te controleren': 'b-Nieuw', 'Geboekt': 'b-Afgehandeld', 'Geregistreerd': 'b-In', 'Genegeerd': 'b-Afgewezen' })[r['Status']] || ''}">${esc(r['Status'])}</span>${r['Servicekosten ID'] ? '<br><span class="dim">' + esc(r['Servicekosten ID']) + '</span>' : ''}${r['Opmerking'] ? '<br><small class="dim">' + esc(r['Opmerking']) + '</small>' : ''}</td>
-        <td class="nw">${r['Document'] ? `<a class="knop grijs klein" href="${esc(r['Document'])}" target="_blank">pdf</a> ` : ''}${r['Status'] === 'Te controleren' ? `<button class="knop klein" onclick="energieVenster('${esc(r['ID'])}')">Controleren</button>` : ''}</td></tr>`).join('')
+        <td class="nw">${r['Document'] ? `<a class="knop grijs klein" href="${esc(r['Document'])}" target="_blank">pdf</a> ` : ''}${r['Status'] === 'Te controleren' ? `<button class="knop klein" onclick="energieVenster('${esc(r['ID'])}')">Controleren</button>`
+          : r['Status'] !== 'Geboekt' ? `<button class="knop grijs klein" onclick="energieVenster('${esc(r['ID'])}')">Wijzig</button>` : ''}</td></tr>`).join('')
         || '<tr><td colspan="9" class="leeg">' + (E.regels.length ? 'Niets in deze selectie' : 'Nog geen energierekeningen. Klik op "Vandebron-facturen ophalen".') + '</td></tr>'}
     </tbody></table></div></div>`;
 }
@@ -1117,7 +1118,7 @@ function energieVenster(id) {
   const v = k => esc(r[k] == null ? '' : r[k]);
   const wo = '<option value="">– geen woning (algemeen) –</option>' + D.woningen.filter(w => Number.isInteger(Number(w['Nr'])))
     .map(w => `<option value="${esc(w['Nr'])}" ${String(w['Nr']) === String(r['Woning']) ? 'selected' : ''}>Ulohôf ${esc(w['Nr'])}${w['Functie'] !== 'Wonen' ? ' (gemeenschappelijke ruimte)' : ''}</option>`).join('');
-  openVenster(`<div class="kop"><h2>Energierekening ${esc(id)} controleren</h2><button class="knop grijs klein" style="margin-left:auto" onclick="sluitAlles()">✕</button></div>
+  openVenster(`<div class="kop"><h2>Energierekening ${esc(id)} ${r['Status'] === 'Te controleren' ? 'controleren' : 'wijzigen'}</h2><button class="knop grijs klein" style="margin-left:auto" onclick="sluitAlles()">✕</button></div>
     <div class="inh">
       <div class="inc-uitleg">Gegevens zijn automatisch uit de pdf gelezen — controleer ze met de factuur. ${r['Document'] ? `<a href="${esc(r['Document'])}" target="_blank">📄 Factuur openen</a>` : ''}${r['Opmerking'] ? '<br><b>Let op:</b> ' + esc(r['Opmerking']) : ''}</div>
       <div class="velden">
@@ -1134,7 +1135,7 @@ function energieVenster(id) {
       </div>
       <div class="dim" id="eUitleg" style="margin-top:8px"></div></div>
     <div class="voet"><button class="knop grijs" onclick="sluitAlles()">Annuleren</button><button class="knop grijs" onclick="bewaarEnergie('${esc(id)}', true)">Negeren</button><button class="knop" id="eOpslaan" onclick="bewaarEnergie('${esc(id)}', false)">Verwerken</button></div>`);
-  $('#eSoort').addEventListener('change', energieUitleg); energieUitleg();
+  $('#eSoort').addEventListener('change', energieUitleg); $('#eBedrag').addEventListener('input', energieUitleg); energieUitleg();
 }
 function energieEanWissel() {
   const e = $('#eEan').value.replace(/\D/g, ''), w = D.woningen.find(x => String(x['EAN-code'] || '').replace(/\D/g, '') === e);
@@ -1142,21 +1143,28 @@ function energieEanWissel() {
 }
 function energieWoningWissel() {
   const nr = $('#eWon').value, S = enD().soorten;
+  // EAN meenemen als die nu bij een andere woning hoort
+  const eanVan = w => String((w || {})['EAN-code'] || '').replace(/\D/g, '');
+  const huidig = $('#eEan').value.replace(/\D/g, ''), w = D.woningen.find(x => String(x['Nr']) === nr);
+  if (w && eanVan(w) && D.woningen.some(x => eanVan(x) === huidig && String(x['Nr']) !== nr)) $('#eEan').value = eanVan(w);
+  if (!nr && D.woningen.some(x => eanVan(x) === huidig)) $('#eEan').value = '';
   $('#eSoort').value = !nr ? S[1] : (D.woningen.find(w => String(w['Nr']) === nr) || {})['Functie'] !== 'Wonen' ? S[0] : S[2];
   energieUitleg();
 }
 function energieUitleg() {
   const s = $('#eSoort').value, S = enD().soorten;
-  $('#eUitleg').textContent = s === S[0] || s === S[1] ? 'Verwerken = boeken als servicekosten (' + (s === S[0] ? 'Gemeenschappelijke ruimte' : 'Energie algemene ruimten') + ', gelijk per woning doorbelast).'
-    : s === S[2] ? 'Verwerken = vastleggen bij de woning (leegstand), geen verdere actie.' : 'Verwerken = alleen vastleggen.';
-  $('#eOpslaan').textContent = s === S[0] || s === S[1] ? 'Boeken als servicekosten' : 'Vastleggen';
+  const boek = (s === S[0] || s === S[1]) && $('#eBedrag').value.trim() !== '';
+  $('#eUitleg').textContent = boek ? 'Verwerken = boeken als servicekosten (' + (s === S[0] ? 'Gemeenschappelijke ruimte' : 'Energie algemene ruimten') + ', gelijk per woning doorbelast).'
+    : s === S[0] || s === S[1] ? 'Geen bedrag (bijv. een contract): alleen vastleggen, niets boeken.'
+    : s === S[2] ? 'Verwerken = vastleggen bij de woning (historie), geen verdere actie.' : 'Verwerken = alleen vastleggen.';
+  $('#eOpslaan').textContent = boek ? 'Boeken als servicekosten' : 'Vastleggen';
 }
 async function bewaarEnergie(id, negeren) {
   const g = s => $(s).value.trim();
   const f = { id: id, factuurdatum: g('#eDat'), factuurnummer: g('#eNr'), bedrag: g('#eBedrag'), ean: g('#eEan').replace(/\D/g, ''), woning: g('#eWon'),
     soort: g('#eSoort'), periodeVan: g('#eVan'), periodeTot: g('#eTot'), kwh: g('#eKwh'), opmerking: g('#eOpm'), negeren: !!negeren };
   const S = enD().soorten;
-  if (!negeren && (f.soort === S[0] || f.soort === S[1]) && (!f.bedrag || !f.factuurdatum)) { toast('Vul factuurdatum en bedrag in', true); return; }
+  if (!negeren && (f.soort === S[0] || f.soort === S[1]) && f.bedrag && !f.factuurdatum) { toast('Vul de factuurdatum in', true); return; }
   if (negeren && !confirm('Rekening ' + id + ' negeren (niet boeken)?')) return;
   laden(true, 'Verwerken…');
   try { const r = await server('dashboardEnergieVerwerken', f); D = r.gegevens; verwerk(); sluitAlles(); toast(r.tekst); }
@@ -1166,9 +1174,9 @@ function energieBlokWoning(nr) {
   const l = enD().regels.filter(r => String(r['Woning']) === String(nr) && r['Status'] !== 'Genegeerd')
     .sort((a, b) => String(b['Factuurdatum']).localeCompare(String(a['Factuurdatum'])));
   if (!l.length) return '';
-  return `<h3>Energierekeningen (${l.length})</h3><ul class="lijst">${l.map(r => `<li><span class="tx"><b>${eur2(r['Bedrag (incl. btw)'])}</b> · ${esc(r['Soort'])}
+  return `<h3>Energierekeningen (${l.length})</h3><ul class="lijst">${l.map(r => `<li><span class="tx"><b>${r['Bedrag (incl. btw)'] !== '' && r['Bedrag (incl. btw)'] != null ? eur2(r['Bedrag (incl. btw)']) : /contract/i.test(r['Opmerking'] || '') ? 'Contract' : 'Document'}</b> · ${esc(r['Soort'])}
     <small>${esc(r['ID'])} · factuur ${esc(r['Factuurnummer'])} van ${dat(r['Factuurdatum'])}${enPeriode(r) ? ' · ' + enPeriode(r) : ''}${r['Verbruik (kWh)'] ? ' · ' + esc(r['Verbruik (kWh)']) + ' kWh' : ''}</small></span>
-    ${r['Document'] ? `<a class="knop grijs klein" href="${esc(r['Document'])}" target="_blank">pdf</a>` : ''}</li>`).join('')}</ul>`;
+    <span style="display:flex;gap:6px">${r['Document'] ? `<a class="knop grijs klein" href="${esc(r['Document'])}" target="_blank">pdf</a>` : ''}${r['Status'] !== 'Geboekt' ? `<button class="knop grijs klein" onclick="energieVenster('${esc(r['ID'])}')">Wijzig</button>` : ''}</span></li>`).join('')}</ul>`;
 }
 
 /* ================================================================ POST (sinds 1.14.0) */

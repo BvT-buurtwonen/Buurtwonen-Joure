@@ -3,10 +3,18 @@
  * Bij elke nieuwe versie: VERSIE ophogen, regel bovenaan VERSIEGESCHIEDENIS,
  * en zo nodig een migratie (eenmalige aanpassing van tabbladen) toevoegen.
  */
-const VERSIE = "1.19.0";
+const VERSIE = "1.19.1";
 
 // Alleen de laatste vijf versies; de volledige geschiedenis staat in CHANGELOG.md.
 const VERSIEGESCHIEDENIS = [
+  {
+    versie: "1.19.1", datum: "2026-12-04",
+    wijzigingen: [
+      "Energie: een vastgelegde rekening kan nu worden gewijzigd (knop Wijzig in de lijst en in het woningpaneel), bijv. van woning naar nr. 9; de EAN gaat mee",
+      "Energie: het postadres van Buurtwonen (Ulohof 9) wordt niet meer als bouwnummer gezien; alleen het leverings-/aansluitadres telt. Staan er EAN's van meerdere woningen in één pdf, dan wordt er niet geraden",
+      "Energie: contracten (zoals 'Dynamisch contract') worden herkend; zonder bedrag wordt nr. 9 of lift + entree alleen vastgelegd, niet geboekt"
+    ]
+  },
   {
     versie: "1.19.0", datum: "2026-12-04",
     wijzigingen: [
@@ -40,16 +48,6 @@ const VERSIEGESCHIEDENIS = [
       "EAN wordt gekoppeld aan het bouwnummer (kolom EAN-code in Woningen): nr. 9 = gemeenschappelijke ruimte, een EAN die bij geen woning hoort = lift + entree, overige = leegstand woning",
       "Na controle: nr. 9 en lift + entree worden geboekt als servicekosten (gelijk per woning doorbelast); leegstandsrekeningen worden alleen per bouwnummer vastgelegd en staan in het woningpaneel",
       "Nieuw tabblad Energie in de sheet"
-    ]
-  },
-  {
-    versie: "1.17.0", datum: "2026-12-04",
-    wijzigingen: [
-      "Post: nieuwe afhandeling '📑 Offerte / overeenkomst' – wordt automatisch voorgesteld bij mail over een offerte; leverancier, omschrijving, kostenpost, contactpersoon en telefoon worden uit de mail voorgesteld",
-      "De bijlagen van de offerte gaan naar Drive: 03 Partijen & overeenkomsten / <leverancier>, met een link bij de overeenkomst",
-      "Overeenkomsten: offertes krijgen de knop '✓ Beoordelen' – goedkeuren (wordt 'Opdracht gegeven', met bedrag, frequentie en looptijd) of afwijzen, met 'akkoord van' en toelichting",
-      "Bij het besluit kan meteen een opdrachtbevestiging of afwijzing aan de leverancier worden gemaild (als concept of direct)",
-      "Teller bij Overeenkomsten voor offertes die op een besluit wachten; nieuwe kolom 'Besluit' en status 'Afgewezen' in de sheet"
     ]
   }
 ];

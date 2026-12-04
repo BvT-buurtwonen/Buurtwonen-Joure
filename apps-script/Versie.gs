@@ -3,9 +3,20 @@
  * Bij elke nieuwe versie: VERSIE ophogen, regel bovenaan VERSIEGESCHIEDENIS,
  * en zo nodig een migratie (eenmalige aanpassing van tabbladen) toevoegen.
  */
-const VERSIE = "1.15.1";
+const VERSIE = "1.16.0";
 
 const VERSIEGESCHIEDENIS = [
+  {
+    versie: "1.16.0", datum: "2026-12-04",
+    wijzigingen: [
+      "Nieuw tabblad Overeenkomsten in het dashboard (onder Meer op de telefoon): opdrachten en contracten met leveranciers vastleggen, zoals glasbewassing, schoonmaak en energie",
+      "Per overeenkomst: kostenpost, status, looptijd, opzegtermijn, bedrag per keer × keren per jaar, verdeelsleutel (gelijk per woning, naar m² of niet doorbelasten) en contactgegevens; waarschuwing als een overeenkomst binnen 60 dagen afloopt",
+      "Kosten (facturen) boeken, gekoppeld aan een overeenkomst, met controle op dubbele factuurnummers",
+      "Afrekening servicekosten per jaar: werkelijke kosten verdeeld over de woonwoningen naar rato van de huurperiode, tegenover de voorschotten uit de huurcontracten; leegstand voor rekening van Buurtwonen",
+      "Knop 'Afrekening vastleggen in sheet' maakt het tabblad 'Afrekening servicekosten JJJJ'",
+      "Nieuwe tabbladen in de sheet: Overeenkomsten en Servicekosten (worden bij de update vanzelf aangemaakt)"
+    ]
+  },
   {
     versie: "1.15.1", datum: "2026-11-24",
     wijzigingen: [
@@ -429,6 +440,10 @@ const MIGRATIES = {
 
   "1.9.1": function () {
     herclassificeerBijlagen_();
+  },
+
+  "1.16.0": function () {
+    overeenkomstenMigratie_();
   },
 
   "1.14.0": function () {

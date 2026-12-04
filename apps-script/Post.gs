@@ -221,6 +221,27 @@ function dashboardPostAfhandelen(f) {
   return { tekst: uit.join("; ") || "Geen actie", fouten: fouten, gegevens: dashboardGegevens() };
 }
 
+/** Meerdere berichten in één keer op "Geen actie" (bijv. oude mail die na een nieuw Gmail-filter binnenkwam). */
+function dashboardPostGeenActie(ids) {
+  vereisBeheerder_();
+  const lock = LockService.getDocumentLock(); lock.waitLock(25000);
+  let n = 0;
+  try {
+    const nu = new Date(), door = Session.getActiveUser().getEmail() || "";
+    leesTabel_(POST.TAB).filter(p => (ids || []).indexOf(p["Post ID"]) >= 0 && p["Status"] === POST.OPEN).forEach(p => {
+      const mapId = (String(p["Bijlagen"] || "").match(/folders\/([\w-]+)/) || [])[1];
+      if (mapId) { try { DriveApp.getFolderById(mapId).setTrashed(true); } catch (e) { /* al weg */ } }
+      zetCel_(POST.TAB, p._rij, "Status", POST.GEEN);
+      zetCel_(POST.TAB, p._rij, "Afhandeling", "geen actie (in één keer)");
+      zetCel_(POST.TAB, p._rij, "Behandeld op", nu);
+      zetCel_(POST.TAB, p._rij, "Door", door);
+      n++;
+    });
+    if (n) logRegel_("Post", "", "", "", n + " bericht(en) in één keer op geen actie gezet: " + ids.join(", "));
+  } finally { lock.releaseLock(); }
+  return { tekst: n + " bericht(en) op geen actie gezet", gegevens: dashboardGegevens() };
+}
+
 /** Eén klacht uit een bericht → melding (+ eventueel nieuwe partij, doorzetten, bevestiging aan de bewoner). */
 function maakMeldingUitPost_(p, woning, k) {
   const profiel = huurdersIndex_().opWoning[woning] || { naam: p["Van"] || "Onbekend", huurderId: "" };

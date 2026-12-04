@@ -91,7 +91,7 @@ function energieOphalen_() {
         let tekst = "";
         try { tekst = pdfTekst_(bestand); } catch (e) { r.fouten.push(k.a.getName() + ": tekst niet leesbaar (" + e.message + ")."); }
         const v = leesEnergiefactuur_(tekst + "\n" + k.m.getPlainBody(), datum);
-        const ind = deelEanIn_(v.eans, eanIndex);
+        const ind = deelEanIn_(v.eans, eanIndex, v.huisnr);
         voegRijToe_(ENERGIE.TAB, {
           "ID": volgendEnergieId_(), "Factuurdatum": v.datum || datum, "Factuurnummer": v.factuurnummer, "Leverancier": ENERGIE.LEVERANCIER,
           "EAN": ind.ean, "Woning": ind.woning, "Soort": ind.soort, "Periode van": v.van || "", "Periode tot": v.tot || "",
@@ -169,7 +169,9 @@ function leesEnergiefactuur_(tekst, mailDatum) {
   if (bedrag === null) bedrag = bedragNa(new RegExp("te\\s+(?:betalen|ontvangen)[^\\d€-]{0,40}" + B, "i"));
   if (bedrag !== null && /te\s+ontvangen/i.test(t) && !/te\s+betalen/i.test(t) && bedrag > 0) bedrag = -bedrag; // terugbetaling
   const kwhM = t.match(/(?:totaal\s+)?verbruik[^\d]{0,40}(\d{1,3}(?:\.\d{3})*|\d+)\s*kWh/i) || t.match(/(\d{1,3}(?:\.\d{3})*|\d+)\s*kWh/i);
+  const hn = (t.match(/Uloh[oóô]f\s*(\d{1,2})\b/i) || [])[1];
   return {
+    huisnr: hn ? Number(hn) : null,
     eans: eans, factuurnummer: fn, datum: fd || mailDatum || null,
     van: per ? nlDatum_(per[1]) : null, tot: per ? nlDatum_(per[2]) : null,
     bedrag: bedrag, kwh: kwhM ? Number(kwhM[1].replace(/\./g, "")) : null
@@ -192,12 +194,16 @@ function algemeneEans_() {
   try { return JSON.parse(PropertiesService.getDocumentProperties().getProperty(ENERGIE.PROP_ALGEMEEN) || "[]"); } catch (e) { return []; }
 }
 
-function deelEanIn_(eans, idx) {
+function deelEanIn_(eans, idx, huisnr) {
   const alg = algemeneEans_();
   const bij = eans.find(e => idx[e] !== undefined);
   if (bij) {
     const nr = idx[bij];
     return { ean: bij, woning: nr, soort: CONFIG.MELDINGEN.GEEN_WONING.indexOf(nr) >= 0 ? ENERGIE.SOORTEN[0] : ENERGIE.SOORTEN[2] };
+  }
+  // geen bekende EAN, wel een adres "Ulohôf 12" in de tekst → dat bouwnummer
+  if (huisnr && huisnr >= CONFIG.MELDINGEN.WONINGEN_MIN && huisnr <= CONFIG.MELDINGEN.WONINGEN_MAX) {
+    return { ean: eans[0] || "", woning: huisnr, soort: CONFIG.MELDINGEN.GEEN_WONING.indexOf(huisnr) >= 0 ? ENERGIE.SOORTEN[0] : ENERGIE.SOORTEN[2] };
   }
   const a = eans.find(e => alg.indexOf(e) >= 0);
   if (a) return { ean: a, woning: "", soort: ENERGIE.SOORTEN[1] };
@@ -252,6 +258,45 @@ function dashboardEnergieVerwerken(f) {
     }
     logRegel_("Energie", f.woning || "", "", "", tekst + (bedrag !== null ? " – € " + bedrag : "") + (f.factuurnummer ? " (factuur " + f.factuurnummer + ")" : ""));
   } finally { lock.releaseLock(); }
+  return { tekst: tekst, gegevens: dashboardGegevens() };
+}
+
+/**
+ * In één keer vastleggen: alle rekeningen "Te controleren" die bij een woning horen (behalve nr. 9) worden
+ * "Geregistreerd" bij dat bouwnummer (historie, geen verrekening). Zonder woning wordt de pdf eerst opnieuw gelezen
+ * om het adres (Ulohôf N) of de EAN te vinden. Nr. 9 en rekeningen zonder woning blijven staan voor controle.
+ */
+function dashboardEnergieAllesVastleggen() {
+  vereisBeheerder_(); voerMigratiesUit_();
+  const lock = LockService.getDocumentLock(); lock.waitLock(20000);
+  const start = Date.now(), r = { vastgelegd: 0, nr9: 0, onbekend: 0, rest: 0 };
+  try {
+    const idx = eanIndex_();
+    const open = leesTabel_(ENERGIE.TAB).filter(x => x["ID"] && x["Status"] === "Te controleren");
+    for (let i = 0; i < open.length; i++) {
+      const x = open[i], zet = (k, v) => zetCel_(ENERGIE.TAB, x._rij, k, v);
+      let nr = Number(x["Woning"]) || 0;
+      if (!nr) {
+        if (Date.now() - start > ENERGIE.MAX_MS) { r.rest = open.length - i; break; }
+        const id = (String(x["Document"] || "").match(/\/d\/([\w-]+)/) || String(x["Document"] || "").match(/id=([\w-]+)/) || [])[1];
+        if (id) {
+          try {
+            const v = leesEnergiefactuur_(pdfTekst_(DriveApp.getFileById(id)), null);
+            const ind = deelEanIn_(v.eans, idx, v.huisnr);
+            if (ind.woning) { nr = Number(ind.woning); zet("Woning", nr); if (ind.ean) zet("EAN", ind.ean); }
+          } catch (e) { /* pdf niet leesbaar: blijft open */ }
+        }
+      }
+      if (!nr) { r.onbekend++; continue; }
+      if (CONFIG.MELDINGEN.GEEN_WONING.indexOf(nr) >= 0) { zet("Soort", ENERGIE.SOORTEN[0]); r.nr9++; continue; }
+      zet("Soort", ENERGIE.SOORTEN[2]); zet("Status", "Geregistreerd"); r.vastgelegd++;
+    }
+    if (r.vastgelegd) logRegel_("Energie", "", "", "", r.vastgelegd + " energierekening(en) als historie vastgelegd bij het bouwnummer");
+  } finally { lock.releaseLock(); }
+  const tekst = r.vastgelegd + " rekening(en) vastgelegd bij het bouwnummer." +
+    (r.nr9 ? " " + r.nr9 + " van nr. 9 staan nog open (boeken als servicekosten)." : "") +
+    (r.onbekend ? " Bij " + r.onbekend + " is geen bouwnummer gevonden: open ze met Controleren." : "") +
+    (r.rest ? " Nog " + r.rest + " te doen: klik nog een keer." : "");
   return { tekst: tekst, gegevens: dashboardGegevens() };
 }
 

@@ -992,8 +992,8 @@ function energieKaart() {
     .sort((a, b) => f === 'Per woning' ? (Number(a['Woning']) - Number(b['Woning']) || String(b['Factuurdatum']).localeCompare(String(a['Factuurdatum'])))
       : String(b['Factuurdatum']).localeCompare(String(a['Factuurdatum'])));
   const open = E.regels.filter(r => r['Status'] === 'Te controleren').length;
-  return `<div class="kaart"><h2>⚡ Energierekeningen <span class="rechts">${open ? open + ' te controleren · ' : ''}<button class="knop klein" id="eOphalen" onclick="energieOphalen()">Vandebron-facturen ophalen</button></span></h2>
-    <div class="inc-uitleg">Nr. 9 (gemeenschappelijke ruimte) en lift + entree worden na controle servicekosten (gelijk per woning doorbelast). Rekeningen van leegstaande woningen worden alleen per bouwnummer vastgelegd.</div>
+  return `<div class="kaart"><h2>⚡ Energierekeningen <span class="rechts">${open ? open + ' te controleren · <button class="knop klein" onclick="energieAllesVastleggen()" title="Alle rekeningen behalve nr. 9 vastleggen als historie bij het bouwnummer">Alles behalve nr. 9 vastleggen bij woning</button> ' : ''}<button class="knop klein" id="eOphalen" onclick="energieOphalen()">Vandebron-facturen ophalen</button></span></h2>
+    <div class="inc-uitleg">Nr. 9 (gemeenschappelijke ruimte) en lift + entree worden na controle servicekosten (gelijk per woning doorbelast). Rekeningen van de woningen zijn alleen historie: die worden per bouwnummer vastgelegd, zonder verrekening.</div>
     <div class="werkbalk">${['Te controleren', 'Geboekt', 'Geregistreerd', 'Per woning', 'Alle'].map(s => `<button class="chip ${f === s ? 'actief' : ''}" onclick="UI.eFilter='${s}';tOvereenkomsten()">${s}</button>`).join('')}</div>
     <div class="tabelwrap"><table><thead><tr><th>Datum</th><th>ID</th><th>Aansluiting</th><th>Soort</th><th>Periode</th><th class="num">kWh</th><th class="num">Bedrag</th><th>Status</th><th></th></tr></thead><tbody>
       ${lijst.map(r => `<tr><td class="nw">${dat(r['Factuurdatum'])}</td><td class="nw dim">${esc(r['ID'])}<br>${esc(r['Factuurnummer'])}</td>
@@ -1007,6 +1007,12 @@ function energieKaart() {
 async function energieOphalen() {
   laden(true, 'Vandebron-facturen ophalen en lezen… (max. ± 2 minuten per keer)');
   try { const r = await server('dashboardEnergieOphalen'); D = r.gegevens; verwerk(); UI.eFilter = 'Te controleren'; tOvereenkomsten(); toast(r.tekst, /Niet gelukt/.test(r.tekst)); }
+  catch (e) { toast(e.message, true); } finally { laden(false); }
+}
+async function energieAllesVastleggen() {
+  if (!confirm('Alle rekeningen behalve nr. 9 vastleggen als historie bij het bouwnummer? Er wordt niets verrekend. Rekeningen zonder bouwnummer worden eerst opnieuw gelezen.')) return;
+  laden(true, 'Vastleggen bij de woningen… (max. ± 2 minuten per keer)');
+  try { const r = await server('dashboardEnergieAllesVastleggen'); D = r.gegevens; verwerk(); toast(r.tekst); }
   catch (e) { toast(e.message, true); } finally { laden(false); }
 }
 function energieVenster(id) {

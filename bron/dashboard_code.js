@@ -1278,6 +1278,17 @@ async function bankVerwerk() {
 }
 
 /* ================================================================ POST (sinds 1.14.0) */
+function postSelTel() {
+  const n = document.querySelectorAll('.pSel:checked').length, k = $('#pGeenActie');
+  if (k) { k.disabled = !n; k.textContent = n ? 'Geen actie voor ' + n + ' bericht(en)' : 'Geen actie voor selectie'; }
+}
+async function postGeenActie() {
+  const ids = [...document.querySelectorAll('.pSel:checked')].map(c => c.value);
+  if (!ids.length || !confirm(ids.length + ' bericht(en) op "Geen actie" zetten? Bijlagen van deze berichten gaan naar de prullenbak van Drive; de mail blijft in Gmail.')) return;
+  laden(true, 'Afhandelen…');
+  try { const r = await server('dashboardPostGeenActie', ids); D = r.gegevens; verwerk(); toast(r.tekst); }
+  catch (e) { toast(e.message, true); } finally { laden(false); }
+}
 const postAlle = () => D.post || [];
 function tPost() {
   const f = UI.pFilter || 'Te behandelen', z = (UI.pZoek || '').toLowerCase();
@@ -1287,8 +1298,11 @@ function tPost() {
   $('#tab-post').innerHTML = `<div class="werkbalk">${['Te behandelen', 'Afgehandeld', 'Alle'].map(s => `<button class="chip ${f === s ? 'actief' : ''}" onclick="UI.pFilter='${s}';tPost()">${s}</button>`).join('')}
       <input class="zoek" placeholder="Zoek in post…" value="${esc(UI.pZoek || '')}" oninput="UI.pZoek=this.value;tPost();this.focus();this.setSelectionRange(this.value.length,this.value.length)">
       <span style="margin-left:auto"></span><button class="knop grijs" onclick="$('#kGmail').click()">📥 Gmail ophalen</button></div>
-    <div class="kaart"><h2>${f === 'Te behandelen' ? 'Te behandelen' : f} <span class="rechts">${lijst.length} bericht(en) · niet elke mail is een klacht: kies per bericht wat ermee moet</span></h2>
+    <div class="kaart"><h2>${f === 'Te behandelen' ? 'Te behandelen' : f} <span class="rechts">${lijst.length} bericht(en)${f === 'Te behandelen' && lijst.length
+        ? ` · <label style="display:inline-flex;gap:5px;align-items:center;cursor:pointer"><input type="checkbox" style="width:auto" onchange="document.querySelectorAll('.pSel').forEach(c=>c.checked=this.checked);postSelTel()"> alles</label>
+          <button class="knop grijs klein" id="pGeenActie" disabled onclick="postGeenActie()">Geen actie voor selectie</button>` : ' · niet elke mail is een klacht: kies per bericht wat ermee moet'}</span></h2>
       ${lijst.length ? `<ul class="lijst">${lijst.map(p => `<li style="cursor:pointer" onclick="postVenster('${esc(p['Post ID'])}')">
+        ${p['Status'] === 'Te behandelen' ? `<input type="checkbox" class="pSel" value="${esc(p['Post ID'])}" style="width:auto;margin-top:3px" onclick="event.stopPropagation()" onchange="postSelTel()">` : ''}
         <div style="min-width:92px" class="dim">${dat(p['Ontvangen'])}<br><small>${esc(p['Post ID'])}</small></div>
         <div style="flex:1;min-width:0"><b>${esc(p['Onderwerp'] || '(geen onderwerp)')}</b> <span class="dim">· ${esc(p['Van'])}${p['Woning'] ? ' · Ulohôf ' + esc(p['Woning']) : ''}${p['Bijlagen'] ? ' · 📎' : ''}</span>
           <div class="dim" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(String(p['Tekst'] || '').replace(/\s+/g, ' ').slice(0, 220))}</div>

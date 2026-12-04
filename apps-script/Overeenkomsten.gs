@@ -230,6 +230,7 @@ function dashboardOvereenkomstMail(f) {
     Utilities.formatDate(new Date(), "Europe/Amsterdam", "dd-MM-yyyy") + " aan " + String(f.aan).trim() + (bijlage ? " met bijlage '" + bijlage.getName() + "'" : "");
   zetCel_(OVK.TAB, r._rij, "Besluit", [r["Besluit"], wat].filter(String).join(" · "));
   if (!r["E-mail"]) zetCel_(OVK.TAB, r._rij, "E-mail", String(f.aan).trim());
+  if (!r["Contactpersoon"] && f.naam) zetCel_(OVK.TAB, r._rij, "Contactpersoon", String(f.naam).trim());
   logRegel_("Overeenkomst", "", "", "", f.id + " " + r["Leverancier"] + ": " + wat + (versturen ? "" : " (" + conceptPlek_() + ")"));
   return { tekst: wat, gegevens: dashboardGegevens() };
 }

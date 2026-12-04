@@ -936,6 +936,37 @@ function bijlageLink(vv) {
   const u = o && o.dataset.url; a.href = u || '#'; a.style.display = u ? '' : 'none';
 }
 
+/**
+ * Bekende contactpersonen van een leverancier: de overeenkomst zelf, andere overeenkomsten van dezelfde leverancier,
+ * berichten in Post (afzender van de offerte-mail), partijen en contactpersonen met die organisatie.
+ */
+function leverancierContacten(o) {
+  const n = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  const lev = n(o['Leverancier']), uit = [], gezien = {};
+  const voeg = (naam, email, bron) => { email = String(email || '').trim(); if (!/@/.test(email) || gezien[email.toLowerCase()]) return; gezien[email.toLowerCase()] = 1; uit.push({ naam: String(naam || '').trim(), email: email, bron: bron }); };
+  const past = t => lev && n(t).includes(lev);
+  voeg(o['Contactpersoon'], o['E-mail'], 'deze overeenkomst');
+  skD().overeenkomsten.filter(x => x['ID'] !== o['ID'] && n(x['Leverancier']) === lev).forEach(x => voeg(x['Contactpersoon'], x['E-mail'], x['ID']));
+  postAlle().filter(p => past(p['Onderwerp'] + ' ' + p['Van'] + ' ' + p['E-mail'] + ' ' + String(p['Tekst'] || '').slice(0, 300)))
+    .forEach(p => voeg(p['Van'], p['E-mail'], 'mail ' + p['Post ID']));
+  (D.partijen || []).filter(p => past(p.organisatie + ' ' + p.code)).forEach(p => voeg(p.contact, p.email, 'partij ' + p.code));
+  ((D.sociaal || {}).contacten || []).filter(c => past(c['Organisatie'])).forEach(c => voeg(c['Naam'], c['E-mail'], 'contactpersoon'));
+  return uit;
+}
+/** Keuzelijst met contactpersonen + "ander adres"; vult het verborgen adresveld en de aanhef. */
+function contactKeuze(vv, o, tekstId) {
+  const l = leverancierContacten(o);
+  return `<select id="${vv}Keuze" onchange="contactGekozen('${vv}','${tekstId}')">${l.map(c => `<option value="${esc(c.email)}" data-naam="${esc(c.naam)}">${esc(c.naam ? c.naam + ' – ' : '')}${esc(c.email)} (${esc(c.bron)})</option>`).join('')}
+    <option value="">${l.length ? 'Ander adres…' : 'Geen contact bekend – vul een adres in'}</option></select>
+    <input id="${vv}Aan" value="${esc(l.length ? l[0].email : '')}" placeholder="e-mailadres leverancier" style="margin-top:6px;${l.length ? 'display:none' : ''}">`;
+}
+function contactGekozen(vv, tekstId) {
+  const sel = $('#' + vv + 'Keuze'), opt = sel.selectedOptions[0], inp = $('#' + vv + 'Aan');
+  inp.style.display = sel.value ? 'none' : ''; inp.value = sel.value; if (!sel.value) inp.focus();
+  const t = $('#' + tekstId), voornaam = opt && opt.dataset.naam ? opt.dataset.naam.split(/\s+/)[0] : '';
+  if (t && !t.dataset.handmatig) t.value = t.value.replace(/^Beste [^,\n]*,/, 'Beste ' + (voornaam || 'heer/mevrouw') + ',');
+}
+
 /** Opdrachtbevestiging mailen voor een overeenkomst (ook direct na het aanmaken van een nieuwe opdracht). */
 function opdrachtMailVenster(id) {
   const o = skD().overeenkomsten.find(x => x['ID'] === id); if (!o) return;
@@ -946,7 +977,7 @@ function opdrachtMailVenster(id) {
         Er staat nog een offerte van ${esc(o['Leverancier'])} open: <b>${esc(andere['ID'])}</b>. Is dat dezelfde opdracht, verwijder die dan (Wijzig → Verwijderen),
         ${andere['Document'] ? `en neem de link naar de offerte over: <a href="${esc(andere['Document'])}" target="_blank">📄 offerte openen</a>.` : 'dan wacht er niets meer op een besluit.'}</div>` : ''}
       <div class="velden">
-        <div class="veld vol"><label>Aan *</label><input id="mAan" value="${esc(o['E-mail'] || '')}" placeholder="e-mailadres leverancier"></div>
+        <div class="veld vol"><label>Aan *</label>${contactKeuze('m', o, 'mTekst')}</div>
         <div class="veld vol"><label>Onderwerp</label><input id="mOnd" value="${esc('Opdracht ' + String(o['Omschrijving'] || '').toLowerCase() + ' – Ulohôf Joure')}"></div>
         <div class="veld vol"><label>Bericht</label><textarea id="mTekst" style="min-height:200px">${esc(offerteMailTekst(o, true))}</textarea></div>
       </div>
@@ -956,10 +987,13 @@ function opdrachtMailVenster(id) {
       <div class="dim" style="margin-top:6px;font-size:12px">Verstuurd vanuit joure@buurtwonen.nl; antwoorden komen in joure@.</div></div>
     <div class="voet"><button class="knop grijs" onclick="sluitAlles()">Niet nu</button><button class="knop" id="mOpslaan" onclick="verstuurOpdrachtMail('${esc(id)}')">Versturen</button></div>`);
   document.querySelectorAll('input[name=mM]').forEach(r => r.onchange = () => { $('#mOpslaan').textContent = r.value === 'versturen' && r.checked ? 'Versturen' : 'Concept klaarzetten'; });
+  $('#mTekst').addEventListener('input', () => { $('#mTekst').dataset.handmatig = '1'; });
+  contactGekozen('m', 'mTekst');
   laadBijlagen(id, 'm');
 }
 async function verstuurOpdrachtMail(id) {
-  const f = { id: id, aan: $('#mAan').value.trim(), onderwerp: $('#mOnd').value.trim(), tekst: $('#mTekst').value, modus: document.querySelector('input[name=mM]:checked').value,
+  const keuze = $('#mKeuze').selectedOptions[0];
+  const f = { id: id, aan: $('#mAan').value.trim(), naam: keuze && keuze.value ? keuze.dataset.naam : '', onderwerp: $('#mOnd').value.trim(), tekst: $('#mTekst').value, modus: document.querySelector('input[name=mM]:checked').value,
     bijlageId: $('#mBijlage') ? $('#mBijlage').value : '' };
   if (!f.aan) { toast('Vul het e-mailadres in', true); return; }
   $('#mOpslaan').disabled = true; laden(true, f.modus === 'versturen' ? 'Versturen…' : 'Concept klaarzetten…');
@@ -999,9 +1033,9 @@ function offerteVenster(id) {
         <div class="veld"><label>Akkoord van</label><input id="bAkkoord" placeholder="naam (als iemand anders akkoord gaf)"></div>
         <div class="veld twee"><label>Toelichting</label><input id="bNot" placeholder="bijv. prijs vergeleken met …"></div></div>
       <div style="margin-top:12px;padding:10px 12px;background:var(--vlak);border-radius:8px;font-size:13px">
-        <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="bMailAan" style="width:auto" ${o['E-mail'] ? 'checked' : ''} onchange="$('#bMailBlok').style.display=this.checked?'block':'none'"> <b>Bericht aan de leverancier</b></label>
-        <div id="bMailBlok" style="display:${o['E-mail'] ? 'block' : 'none'};margin-top:8px">
-          <input id="bMailNaar" value="${v('E-mail')}" placeholder="e-mailadres" style="margin-bottom:6px;width:100%">
+        <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="bMailAan" style="width:auto" ${leverancierContacten(o).length ? 'checked' : ''} onchange="$('#bMailBlok').style.display=this.checked?'block':'none'"> <b>Bericht aan de leverancier</b></label>
+        <div id="bMailBlok" style="display:${leverancierContacten(o).length ? 'block' : 'none'};margin-top:8px">
+          <div style="margin-bottom:6px">${contactKeuze('b', o, 'bMail')}</div>
           <input id="bMailOnd" value="${esc('Opdracht ' + String(o['Omschrijving'] || '').toLowerCase() + ' – Ulohôf Joure')}" style="margin-bottom:6px;width:100%">
           <textarea id="bMail" style="min-height:170px;width:100%">${esc(offerteMailTekst(o, true))}</textarea>
           <div id="bBijlageDoos">${bijlageBlok(id, 'b')}</div>
@@ -1010,6 +1044,7 @@ function offerteVenster(id) {
     </div>
     <div class="voet"><button class="knop grijs" onclick="sluitAlles()">Annuleren</button><button class="knop" id="bOpslaan" onclick="bewaarOfferteBesluit('${esc(id)}')">Goedkeuren</button></div>`);
   $('#bMail').addEventListener('input', () => { $('#bMail').dataset.handmatig = '1'; });
+  contactGekozen('b', 'bMail');
   laadBijlagen(id, 'b');
 }
 function offerteBesluitWissel() {
@@ -1027,7 +1062,7 @@ async function bewaarOfferteBesluit(id) {
     bedrag: g('#bBedrag'), frequentie: g('#bFreq'), keren: g('#bKeren'), opdrachtdatum: g('#bOpdr'), ingangsdatum: g('#bIn'), einddatum: g('#bEind'),
     opzegtermijn: g('#bOpzeg'), verdeelsleutel: g('#bSleutel'), mail: null };
   if ($('#bMailAan').checked) {
-    f.mail = { aan: g('#bMailNaar'), onderwerp: g('#bMailOnd'), tekst: $('#bMail').value, modus: document.querySelector('input[name=bMM]:checked').value,
+    f.mail = { aan: g('#bAan'), onderwerp: g('#bMailOnd'), tekst: $('#bMail').value, modus: document.querySelector('input[name=bMM]:checked').value,
       bijlageId: ja && $('#bBijlage') ? $('#bBijlage').value : '' };
     if (!f.mail.aan) { toast('Vul het e-mailadres van de leverancier in', true); return; }
   }

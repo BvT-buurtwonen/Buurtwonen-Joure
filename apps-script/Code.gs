@@ -36,7 +36,8 @@ function menuOnderdelen_(menu) {
     .addItem("📊 Dashboard openen", "openDashboardLink")
     .addItem("📥 Meldingen uit Gmail ophalen", "menuGmailOphalen")
     .addItem("🔎 Gmail volledig doorzoeken (120 dagen)", "menuGmailVolledig")
-    .addItem("⏱️ Automatisch ophalen (elk kwartier) aan/uit", "wisselAutomatischOphalen");
+    .addItem("⏱️ Automatisch ophalen (elk kwartier) aan/uit", "wisselAutomatischOphalen")
+    .addItem("⚡ Energierekeningen (Vandebron) ophalen", "menuEnergieOphalen");
   if (typeof betalingenMenu_ === "function") menu.addSubMenu(betalingenMenu_());
   if (typeof documentenMenu_ === "function") menu.addSubMenu(documentenMenu_(menu));
 }

@@ -21,14 +21,15 @@ const OVK = {
   TAB: "Overeenkomsten",
   KOP: ["ID", "Leverancier", "Omschrijving", "Kostenpost", "Status", "Opdrachtdatum", "Ingangsdatum", "Einddatum", "Opzegtermijn",
     "Frequentie", "Bedrag per keer (incl. btw)", "Keren per jaar", "Jaarbedrag (incl. btw)", "Verdeelsleutel", "Betaald door",
-    "Contactpersoon", "Telefoon", "E-mail", "Document", "Notitie", "Toegevoegd op", "Door"],
+    "Contactpersoon", "Telefoon", "E-mail", "Document", "Notitie", "Toegevoegd op", "Door", "Besluit"],
   SK: "Servicekosten",
   SK_KOP: ["ID", "Datum", "Jaar", "Overeenkomst ID", "Kostenpost", "Leverancier", "Omschrijving", "Bedrag (incl. btw)",
     "Verdeelsleutel", "Factuurnummer", "Document", "Toegevoegd op", "Door"],
   KOSTENPOSTEN: ["Energie algemene ruimten", "Water algemene ruimten", "Schoonmaak algemene ruimten", "Glasbewassing",
     "Tuin- en terreinonderhoud", "Onderhoud installaties (lift, brand, deuren)", "Huismeester / beheer", "Afval & containers",
     "Gemeenschappelijke ruimte", "Overig"],
-  STATUSSEN: ["Offerte", "Opdracht gegeven", "Lopend", "Beëindigd"],
+  STATUSSEN: ["Offerte", "Opdracht gegeven", "Lopend", "Beëindigd", "Afgewezen"],
+  MAP: "03 Partijen & overeenkomsten",
   FREQUENTIES: { "Eenmalig": 1, "Per week": 52, "Per maand": 12, "Per kwartaal": 4, "Per half jaar": 2, "Per jaar": 1, "Anders": 0 },
   SLEUTELS: ["Gelijk per woning", "Naar m² (GO)", "Niet doorbelasten"],
   BETAALD_DOOR: ["Buurtwonen (factuur leverancier)", "Eigenaar (in MLA-servicekosten)"]
@@ -86,35 +87,138 @@ function dashboardOvereenkomst(f) {
   return dashboardGegevens();
 }
 
+// ---------------------------------------------------------------- Offerte: uit Post vastleggen, daarna goedkeuren of afwijzen
+
+/**
+ * Offerte uit een bericht in Post → overeenkomst met status "Offerte".
+ * De bijlagen (bijv. de offerte-pdf) gaan naar Drive: 03 Partijen & overeenkomsten / <leverancier>.
+ * o = {leverancier, omschrijving, kostenpost, frequentie, bedrag, keren, verdeelsleutel, contactpersoon, telefoon, email, notitie}
+ */
+function offerteUitPost_(p, o) {
+  voerMigratiesUit_();
+  if (!String(o.leverancier || "").trim()) throw new Error("vul de leverancier in");
+  let document = "", verplaatst = 0;
+  const mapId = (String(p["Bijlagen"] || "").match(/folders\/([\w-]+)/) || [])[1];
+  if (mapId) {
+    try {
+      const doel = leveranciersmap_(o.leverancier);
+      const bron = DriveApp.getFolderById(mapId), files = bron.getFiles(), lijst = [];
+      while (files.hasNext()) lijst.push(files.next());
+      lijst.forEach(f => {
+        f.setName(Utilities.formatDate(new Date(), "Europe/Amsterdam", "yyyy-MM-dd") + " offerte " + o.leverancier + " – " + f.getName());
+        f.moveTo(doel); verplaatst++;
+      });
+      const pdf = lijst.filter(f => /pdf/i.test(f.getMimeType()));
+      document = lijst.length === 1 ? lijst[0].getUrl() : (pdf.length === 1 ? pdf[0].getUrl() : doel.getUrl());
+      if (!bron.getFiles().hasNext()) bron.setTrashed(true);
+    } catch (e) {
+      document = p["Bijlagen"];
+      logRegel_("Fout", "", "", "", "Offerte-bijlagen niet verplaatst (" + p["Post ID"] + "): " + e.message);
+    }
+  }
+  const bedrag = bedragSK_(o.bedrag), keren = bedragSK_(o.keren);
+  const id = volgendOvkId_();
+  voegRijToe_(OVK.TAB, {
+    "ID": id, "Leverancier": String(o.leverancier).trim(), "Omschrijving": String(o.omschrijving || p["Onderwerp"] || "").trim(),
+    "Kostenpost": o.kostenpost || "Overig", "Status": "Offerte", "Frequentie": o.frequentie || "",
+    "Bedrag per keer (incl. btw)": bedrag === null ? "" : bedrag, "Keren per jaar": keren === null ? "" : keren,
+    "Jaarbedrag (incl. btw)": bedrag !== null && keren !== null ? rond2_(bedrag * keren) : "",
+    "Verdeelsleutel": o.verdeelsleutel || OVK.SLEUTELS[0], "Betaald door": OVK.BETAALD_DOOR[0],
+    "Contactpersoon": o.contactpersoon || p["Van"] || "", "Telefoon": o.telefoon || "", "E-mail": o.email || p["E-mail"] || "",
+    "Document": document, "Notitie": [String(o.notitie || "").trim(), "Ontvangen " + Utilities.formatDate(p["Ontvangen"] instanceof Date ? p["Ontvangen"] : new Date(), "Europe/Amsterdam", "dd-MM-yyyy") + " (" + p["Post ID"] + ")"].filter(String).join(" · "),
+    "Toegevoegd op": new Date(), "Door": Session.getActiveUser().getEmail() || ""
+  });
+  logRegel_("Overeenkomst", "", "", "", id + " offerte vastgelegd – " + o.leverancier + ": " + (o.omschrijving || p["Onderwerp"]) + " (uit " + p["Post ID"] + ")");
+  return "offerte " + id + " vastgelegd (wacht op goedkeuring)" + (verplaatst ? ", " + verplaatst + " bijlage(n) in Drive bij " + o.leverancier : "");
+}
+
+/** Map 03 Partijen & overeenkomsten / <leverancier> (wordt aangemaakt als die er nog niet is). */
+function leveranciersmap_(leverancier) {
+  const hoofd = hoofdmap_();   // hoofdmap met 00 Applicatie … 09 Archief
+  const it = hoofd.getFoldersByName(OVK.MAP);
+  const partijen = it.hasNext() ? it.next() : hoofd.createFolder(OVK.MAP);
+  const naam = String(leverancier).trim();
+  const l = partijen.getFoldersByName(naam);
+  return l.hasNext() ? l.next() : partijen.createFolder(naam);
+}
+
+/**
+ * Besluit over een offerte.
+ * f = {id, besluit: "goedkeuren"|"afwijzen", akkoordVan, opdrachtdatum, ingangsdatum, einddatum, opzegtermijn,
+ *      frequentie, bedrag, keren, verdeelsleutel, notitie, mail: {aan, onderwerp, tekst, modus} | null}
+ */
+function dashboardOfferteBesluit(f) {
+  vereisBeheerder_(); voerMigratiesUit_();
+  const ja = f && f.besluit === "goedkeuren";
+  const lock = LockService.getDocumentLock(); lock.waitLock(20000);
+  let gemaild = "";
+  try {
+    const r = leesTabel_(OVK.TAB).find(x => x["ID"] === f.id);
+    if (!r) throw new Error("Offerte " + f.id + " niet gevonden.");
+    if (r["Status"] !== "Offerte") throw new Error(f.id + " is geen open offerte meer (status: " + r["Status"] + ").");
+    const door = Session.getActiveUser().getEmail() || "";
+    const besluit = (ja ? "Goedgekeurd" : "Afgewezen") + " op " + Utilities.formatDate(new Date(), "Europe/Amsterdam", "dd-MM-yyyy") +
+      " door " + door + (f.akkoordVan ? " (akkoord: " + String(f.akkoordVan).trim() + ")" : "");
+    const zet = (k, v) => zetCel_(OVK.TAB, r._rij, k, v);
+    if (ja) {
+      const bedrag = bedragSK_(f.bedrag), keren = bedragSK_(f.keren);
+      zet("Status", "Opdracht gegeven");
+      zet("Opdrachtdatum", datumVeld_(f.opdrachtdatum) || new Date());
+      zet("Ingangsdatum", datumVeld_(f.ingangsdatum)); zet("Einddatum", datumVeld_(f.einddatum));
+      zet("Opzegtermijn", f.opzegtermijn || ""); zet("Frequentie", f.frequentie || "");
+      zet("Bedrag per keer (incl. btw)", bedrag === null ? "" : bedrag); zet("Keren per jaar", keren === null ? "" : keren);
+      zet("Jaarbedrag (incl. btw)", bedrag !== null && keren !== null ? rond2_(bedrag * keren) : "");
+      if (f.verdeelsleutel) zet("Verdeelsleutel", f.verdeelsleutel);
+    } else {
+      zet("Status", "Afgewezen");
+    }
+    zet("Besluit", besluit);
+    if (String(f.notitie || "").trim()) zet("Notitie", [r["Notitie"], String(f.notitie).trim()].filter(String).join(" · "));
+    const m = f.mail;
+    if (m && (String(m.tekst || "").trim())) {
+      if (!String(m.aan || "").trim()) throw new Error("Vul het e-mailadres van de leverancier in.");
+      mailBewoner_(String(m.aan).trim(), String(m.onderwerp || "").trim() || ("Uw offerte " + r["Omschrijving"]), m.tekst, m.modus === "versturen");
+      gemaild = m.modus === "versturen" ? "bericht gemaild aan " + m.aan : "concept voor " + m.aan + " in " + conceptPlek_();
+    }
+    logRegel_("Overeenkomst", "", "", "", f.id + " " + r["Leverancier"] + ": offerte " + (ja ? "goedgekeurd → opdracht gegeven" : "afgewezen") +
+      (f.akkoordVan ? " (akkoord: " + f.akkoordVan + ")" : "") + (gemaild ? "; " + gemaild : ""));
+  } finally { lock.releaseLock(); }
+  return { tekst: f.id + (ja ? " goedgekeurd" : " afgewezen") + (gemaild ? "; " + gemaild : ""), gegevens: dashboardGegevens() };
+}
+
 /** Kosten (factuur) boeken. f = {datum, overeenkomstId?, kostenpost, leverancier, omschrijving, bedrag, verdeelsleutel, factuurnummer, document} */
 function dashboardKostenregel(f) {
   vereisBeheerder_(); voerMigratiesUit_();
+  const lock = LockService.getDocumentLock(); lock.waitLock(20000);
+  try { boekKostenregel_(f); } finally { lock.releaseLock(); }
+  return dashboardGegevens();
+}
+
+/** Boekt één kostenregel (zonder lock); geeft het SK-ID terug. Ook gebruikt door Energie.gs. */
+function boekKostenregel_(f) {
   const bedrag = bedragSK_(f && f.bedrag);
   if (bedrag === null) throw new Error("Vul een bedrag in.");
   if (!f.datum) throw new Error("Vul de factuurdatum in.");
-  const lock = LockService.getDocumentLock(); lock.waitLock(20000);
-  try {
-    const o = f.overeenkomstId ? leesTabel_(OVK.TAB).find(x => x["ID"] === f.overeenkomstId) : null;
-    if (f.factuurnummer) {
-      const dubbel = leesTabel_(OVK.SK).find(k => k["Factuurnummer"] && String(k["Factuurnummer"]).trim() === String(f.factuurnummer).trim() &&
-        String(k["Leverancier"]).trim().toLowerCase() === String(f.leverancier || (o && o["Leverancier"]) || "").trim().toLowerCase());
-      if (dubbel) throw new Error("Factuur " + f.factuurnummer + " is al geboekt (" + dubbel["ID"] + ").");
-    }
-    const datum = datumVeld_(f.datum);
-    const id = volgendSkId_(datum.getFullYear());
-    voegRijToe_(OVK.SK, {
-      "ID": id, "Datum": datum, "Jaar": datum.getFullYear(), "Overeenkomst ID": o ? o["ID"] : "",
-      "Kostenpost": f.kostenpost || (o && o["Kostenpost"]) || "Overig",
-      "Leverancier": f.leverancier || (o && o["Leverancier"]) || "",
-      "Omschrijving": f.omschrijving || (o && o["Omschrijving"]) || "", "Bedrag (incl. btw)": bedrag,
-      "Verdeelsleutel": f.verdeelsleutel || (o && o["Verdeelsleutel"]) || OVK.SLEUTELS[0],
-      "Factuurnummer": f.factuurnummer || "", "Document": f.document || "",
-      "Toegevoegd op": new Date(), "Door": Session.getActiveUser().getEmail() || ""
-    });
-    logRegel_("Servicekosten", "", "", "", id + " geboekt – € " + bedrag + " " + (f.kostenpost || (o && o["Kostenpost"]) || "") +
-      (o ? " (" + o["ID"] + " " + o["Leverancier"] + ")" : ""));
-  } finally { lock.releaseLock(); }
-  return dashboardGegevens();
+  const o = f.overeenkomstId ? leesTabel_(OVK.TAB).find(x => x["ID"] === f.overeenkomstId) : null;
+  if (f.factuurnummer) {
+    const dubbel = leesTabel_(OVK.SK).find(k => k["Factuurnummer"] && String(k["Factuurnummer"]).trim() === String(f.factuurnummer).trim() &&
+      String(k["Leverancier"]).trim().toLowerCase() === String(f.leverancier || (o && o["Leverancier"]) || "").trim().toLowerCase());
+    if (dubbel) throw new Error("Factuur " + f.factuurnummer + " is al geboekt (" + dubbel["ID"] + ").");
+  }
+  const datum = f.datum instanceof Date ? f.datum : datumVeld_(f.datum);
+  const id = volgendSkId_(datum.getFullYear());
+  voegRijToe_(OVK.SK, {
+    "ID": id, "Datum": datum, "Jaar": datum.getFullYear(), "Overeenkomst ID": o ? o["ID"] : "",
+    "Kostenpost": f.kostenpost || (o && o["Kostenpost"]) || "Overig",
+    "Leverancier": f.leverancier || (o && o["Leverancier"]) || "",
+    "Omschrijving": f.omschrijving || (o && o["Omschrijving"]) || "", "Bedrag (incl. btw)": bedrag,
+    "Verdeelsleutel": f.verdeelsleutel || (o && o["Verdeelsleutel"]) || OVK.SLEUTELS[0],
+    "Factuurnummer": f.factuurnummer || "", "Document": f.document || "",
+    "Toegevoegd op": new Date(), "Door": Session.getActiveUser().getEmail() || ""
+  });
+  logRegel_("Servicekosten", "", "", "", id + " geboekt – € " + bedrag + " " + (f.kostenpost || (o && o["Kostenpost"]) || "") +
+    (o ? " (" + o["ID"] + " " + o["Leverancier"] + ")" : (f.leverancier ? " (" + f.leverancier + ")" : "")));
+  return id;
 }
 
 function dashboardKostenregelVerwijderen(id) {
@@ -190,7 +294,7 @@ function berekenAfrekening_(jaar, ovk, kosten) {
     if (s === OVK.SLEUTELS[1]) perM2 += b; else gelijk += b;
   });
   // begroting: jaarbedrag van overeenkomsten naar rato van de looptijd in dit jaar
-  ovk.filter(o => o["Status"] !== "Offerte").forEach(o => {
+  ovk.filter(o => o["Status"] !== "Offerte" && o["Status"] !== "Afgewezen").forEach(o => {
     const j = Number(o["Jaarbedrag (incl. btw)"]) || 0; if (!j) return;
     const v = o["Ingangsdatum"] instanceof Date ? o["Ingangsdatum"] : (o["Opdrachtdatum"] instanceof Date ? o["Opdrachtdatum"] : begin);
     const t = o["Einddatum"] instanceof Date ? o["Einddatum"] : eind;
@@ -272,6 +376,26 @@ function volgendSkId_(jaar) {
   return "SK-" + jaar + "-" + String(max + 1).padStart(3, "0");
 }
 
+// ---------------------------------------------------------------- Migratie 1.17.0: kolom Besluit en status Afgewezen
+
+function overeenkomstenKolommen_() {
+  const b = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(OVK.TAB);
+  if (!b) { overeenkomstenMigratie_(); return; }
+  const R = CONFIG.KOPRIJ;
+  const kop = koppen_(b);
+  OVK.KOP.forEach(k => {
+    if (kop.indexOf(k) >= 0) return;
+    const kol = b.getLastColumn() + 1;
+    if (kol > b.getMaxColumns()) b.insertColumnsAfter(b.getMaxColumns(), 1);
+    b.getRange(R, kol).setValue(k).setFontWeight("bold").setFontColor("#FFFFFF").setBackground("#0079C2").setWrap(true);
+    b.setColumnWidth(kol, 260);
+    kop.push(k);
+  });
+  const st = kop.indexOf("Status") + 1;
+  if (st > 0) b.getRange(R + 1, st, b.getMaxRows() - R, 1)
+    .setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(OVK.STATUSSEN, true).setAllowInvalid(true).build());
+}
+
 // ---------------------------------------------------------------- Migratie 1.16.0
 
 function overeenkomstenMigratie_() {
@@ -292,7 +416,7 @@ function overeenkomstenMigratie_() {
     .setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(waarden, true).setAllowInvalid(true).build());
   const o = maak(OVK.TAB, "Overeenkomsten met leveranciers",
     "Invoer via het dashboard (tab Overeenkomsten). Bedragen incl. btw. Verdeelsleutel bepaalt hoe de kosten in de jaarlijkse afrekening servicekosten worden verdeeld.",
-    OVK.KOP, [70, 160, 240, 190, 110, 90, 90, 90, 100, 100, 110, 80, 110, 140, 200, 140, 110, 190, 200, 260, 95, 180]);
+    OVK.KOP, [70, 160, 240, 190, 110, 90, 90, 90, 100, 100, 110, 80, 110, 140, 200, 140, 110, 190, 200, 260, 95, 180, 260]);
   if (o) {
     const n = o.getMaxRows() - R;
     [6, 7, 8, 21].forEach(k => o.getRange(R + 1, k, n, 1).setNumberFormat("dd-mm-yyyy"));

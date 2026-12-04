@@ -5,6 +5,7 @@
  *   - Klacht   → één of meer meldingen (eventueel meteen doorzetten naar een partij, ook een nieuwe)
  *   - Sociaal  → regel in het sociaal dossier, eventueel met een eigen antwoord aan de bewoner
  *   - Algemeen → notitie in het logboek (woning of complex), eventueel met een antwoord aan de afzender
+ *   - Offerte  → overeenkomst met status "Offerte" (bijlagen naar Drive), daarna goedkeuren in Overeenkomsten (sinds 1.17.0)
  *   - Geen actie
  * Zo wordt niet elke mail automatisch een klacht.
  * =======================================================================
@@ -160,6 +161,7 @@ function postGegevens_() {
  *   klachten: [{titel, categorie, prioriteit, omschrijving, partij, nieuwePartij, doorzetten ('concept'|'versturen'|''), bewonerTekst, bewonerModus}],
  *   sociaal:  {soort, onderwerp, opvolgenOp, omschrijving, mailOnderwerp, mailTekst, mailModus} | null,
  *   algemeen: {notitie, mailOnderwerp, mailTekst, mailModus} | null,
+ *   offerte:  {leverancier, omschrijving, kostenpost, frequentie, bedrag, keren, verdeelsleutel, contactpersoon, telefoon, email, notitie} | null,
  *   geenActie: bool, mailWeg: bool }
  */
 function dashboardPostAfhandelen(f) {
@@ -173,7 +175,8 @@ function dashboardPostAfhandelen(f) {
     const klachten = (f.klachten || []).filter(k => String(k.omschrijving || "").trim());
     const sociaal = f.sociaal && String(f.sociaal.omschrijving || "").trim() ? f.sociaal : null;
     const algemeen = f.algemeen && (String(f.algemeen.notitie || "").trim() || String(f.algemeen.mailTekst || "").trim()) ? f.algemeen : null;
-    if (!f.geenActie && !klachten.length && !sociaal && !algemeen) throw new Error("Kies minstens één afhandeling (klacht, sociaal, algemeen) of 'Geen actie'.");
+    const offerte = f.offerte && String(f.offerte.leverancier || "").trim() ? f.offerte : null;
+    if (!f.geenActie && !klachten.length && !sociaal && !algemeen && !offerte) throw new Error("Kies minstens één afhandeling (klacht, sociaal, algemeen, offerte) of 'Geen actie'.");
     const woning = String(f.woning || p["Woning"] || "").trim();
     if ((klachten.length || sociaal) && !woning) throw new Error("Kies eerst de woning; klachten en het sociaal dossier zijn per woning.");
     if (woning && String(woning) !== String(p["Woning"])) zetCel_(POST.TAB, p._rij, "Woning", Number(woning) || woning);
@@ -208,13 +211,18 @@ function dashboardPostAfhandelen(f) {
         uit.push("algemeen" + (gemaild ? ", " + gemaild : ", genoteerd"));
       } catch (e) { fouten.push("algemeen: " + e.message); }
     }
+    // 3b. Offerte → overeenkomst (status Offerte)
+    if (offerte) {
+      try { uit.push(offerteUitPost_(p, offerte)); }
+      catch (e) { fouten.push("offerte: " + e.message); }
+    }
     // 4. Mail en bijlagen
     let mail = "";
     if (f.mailWeg && p["Gmail-draad"]) {
       try { GmailApp.getThreadById(String(p["Gmail-draad"])).moveToTrash(); mail = "mail naar de prullenbak"; }
       catch (e) { mail = "mail niet meer gevonden"; }
     }
-    const geenGebruik = !klachten.length && p["Bijlagen"];
+    const geenGebruik = !klachten.length && !offerte && p["Bijlagen"];
     if (geenGebruik && f.geenActie) {
       const mapId = (String(p["Bijlagen"]).match(/folders\/([\w-]+)/) || [])[1];
       if (mapId) { try { DriveApp.getFolderById(mapId).setTrashed(true); } catch (e) { /* al weg */ } }

@@ -131,6 +131,7 @@ function bouwDashboardGegevens_() {
     documenten: leesDocumentenVoorDashboard_(),
     sociaal: sociaalGegevens_(),
     post: postGegevens_(),
+    energie: (function () { try { return energieGegevens_(); } catch (e) { return { fout: e.message, regels: [], soorten: [] }; } })(),
     servicekosten: (function () { try { return servicekostenGegevens_(); } catch (e) { return { fout: e.message, overeenkomsten: [], kosten: [], afrekeningen: {}, lijsten: { kostenposten: [], statussen: [], frequenties: {}, sleutels: [], betaaldDoor: [] } }; } })(),
     woningmappen: JSON.parse(PropertiesService.getDocumentProperties().getProperty("woningmappen") || "{}"),
     lijsten: { categorie: lijst_("Categorie"), status: STATUSSEN }

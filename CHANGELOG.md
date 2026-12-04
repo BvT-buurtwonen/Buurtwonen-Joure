@@ -2,6 +2,11 @@
 
 Gegenereerd uit `apps-script/Versie.gs` (VERSIEGESCHIEDENIS).
 
+## 1.20.0 – 2026-12-04
+
+- Energie: knop 'Betalingen uit de bank' – plak de tabel met betalingen aan Vandebron (of kies een Rabobank-CSV); per betaling worden klantnummer, nota of eindafrekening, adres, notanummer en bedrag herkend
+- Adres 8501VW9 (gemeenschappelijke ruimte) en 8501VW10B (lift + entree) worden direct geboekt als servicekosten; betalingen voor een woningadres worden historie bij dat bouwnummer; al verwerkte notanummers worden overgeslagen
+
 ## 1.19.2 – 2026-12-04
 
 - Woningpaneel: onder 'Energie' staan nu ook de energiedocumenten uit de woningmap (bijv. 'eindafrekening energie'), naast de ingelezen Vandebron-rekeningen

@@ -24,6 +24,7 @@ const ENERGIE = {
   SOORTEN: ["Gemeenschappelijke ruimte (nr. 9)", "Algemeen (lift + entree)", "Leegstand woning", "Overig / onbekend"],
   STATUSSEN: ["Te controleren", "Geboekt", "Geregistreerd", "Genegeerd"],
   PROP_ALGEMEEN: "eanAlgemeen",
+  ADRES_ALGEMEEN: ["10B"],      // leveringsadres van lift + entree (Vandebron: "Adres: 8501VW10B")
   // standaardbijlagen bij een contract-mail: geen rekening, niet inlezen
   GEEN_REKENING: /voorwaarden|bijlage\s*[a-z]\b|herroeping|privacy|tarievenblad|productvoorwaarden/i,
   MAX_MS: 100000               // per klik; daarna verder met de volgende klik (de web-app mag max. 6 minuten)
@@ -312,9 +313,59 @@ function dashboardEnergieAllesVastleggen() {
   return { tekst: tekst, gegevens: dashboardGegevens() };
 }
 
+/**
+ * Betalingen aan Vandebron uit de bank (geplakt of CSV, gelezen in het dashboard) verwerken.
+ * rijen = [{datum, klant, soort, van, tot, nr, toevoeging, adres, nota, bedrag}]
+ *  - adres nr. 9                → servicekosten Gemeenschappelijke ruimte (geboekt)
+ *  - adres in ADRES_ALGEMEEN    → servicekosten Energie algemene ruimten / lift + entree (geboekt)
+ *  - adres van een woning       → historie bij het bouwnummer (geregistreerd, geen verrekening)
+ * Een notanummer dat al in Energie staat, wordt overgeslagen.
+ */
+function dashboardEnergieBetalingen(rijen) {
+  vereisBeheerder_(); voerMigratiesUit_(); energieMigratie_();
+  const lock = LockService.getDocumentLock(); lock.waitLock(20000);
+  const r = { geboekt: 0, historie: 0, dubbel: 0, fouten: [] };
+  try {
+    const bekend = {};
+    leesTabel_(ENERGIE.TAB).forEach(x => { if (x["Factuurnummer"]) bekend[String(x["Factuurnummer"]).trim()] = 1; });
+    (rijen || []).forEach(b => {
+      try {
+        if (!b.nota || bekend[String(b.nota)]) { r.dubbel++; return; }
+        if (!b.datum || b.bedrag === null || b.bedrag === undefined) throw new Error("datum of bedrag ontbreekt");
+        const adres = String(b.nr) + (b.toevoeging || "");
+        const algemeen = ENERGIE.ADRES_ALGEMEEN.indexOf(adres.toUpperCase()) >= 0;
+        const nr9 = !b.toevoeging && CONFIG.MELDINGEN.GEEN_WONING.indexOf(Number(b.nr)) >= 0;
+        const soort = nr9 ? ENERGIE.SOORTEN[0] : algemeen ? ENERGIE.SOORTEN[1] : (!b.toevoeging && b.nr >= CONFIG.MELDINGEN.WONINGEN_MIN && b.nr <= CONFIG.MELDINGEN.WONINGEN_MAX) ? ENERGIE.SOORTEN[2] : ENERGIE.SOORTEN[3];
+        const per = b.van ? b.van.split("-").reverse().join("-") + " t/m " + b.tot.split("-").reverse().join("-") : "";
+        const rij = voegRijToe_(ENERGIE.TAB, {
+          "ID": volgendEnergieId_(), "Factuurdatum": datumVeld_(b.datum), "Factuurnummer": String(b.nota), "Leverancier": ENERGIE.LEVERANCIER,
+          "EAN": "", "Woning": nr9 || soort === ENERGIE.SOORTEN[2] ? Number(b.nr) : "", "Soort": soort,
+          "Periode van": datumVeld_(b.van), "Periode tot": datumVeld_(b.tot), "Bedrag (incl. btw)": b.bedrag,
+          "Status": soort === ENERGIE.SOORTEN[3] ? "Te controleren" : "Geregistreerd",
+          "Opmerking": "bankbetaling klant " + b.klant + " – " + b.soort + " (adres " + b.adres + ")", "Bron": "bank#" + b.nota,
+          "Ingelezen op": new Date(), "Door": Session.getActiveUser().getEmail() || ""
+        });
+        if (nr9 || algemeen) {
+          const sk = boekKostenregel_({
+            datum: b.datum, bedrag: b.bedrag, factuurnummer: String(b.nota), leverancier: ENERGIE.LEVERANCIER,
+            kostenpost: nr9 ? "Gemeenschappelijke ruimte" : "Energie algemene ruimten", verdeelsleutel: OVK.SLEUTELS[0],
+            omschrijving: "Energie " + (nr9 ? "gemeenschappelijke ruimte (nr. 9)" : "lift + entree (" + b.adres + ")") + " – " + b.soort + (per ? " " + per : "") + " · klant " + b.klant
+          });
+          zetCel_(ENERGIE.TAB, rij, "Status", "Geboekt"); zetCel_(ENERGIE.TAB, rij, "Servicekosten ID", sk);
+          r.geboekt++;
+        } else if (soort === ENERGIE.SOORTEN[2]) r.historie++;
+        bekend[String(b.nota)] = 1;
+      } catch (e) { r.fouten.push((b.nota || "?") + ": " + e.message); }
+    });
+    logRegel_("Energie", "", "", "", "Bankbetalingen Vandebron: " + r.geboekt + " geboekt als servicekosten, " + r.historie + " historie bij woning, " + r.dubbel + " al bekend");
+  } finally { lock.releaseLock(); }
+  return { tekst: r.geboekt + " betaling(en) geboekt als servicekosten (nr. 9 / lift + entree), " + r.historie + " vastgelegd als historie bij de woning" +
+    (r.dubbel ? ", " + r.dubbel + " al bekend (overgeslagen)" : "") + "." + (r.fouten.length ? " Niet gelukt: " + r.fouten.join("; ") : ""), gegevens: dashboardGegevens() };
+}
+
 function energieGegevens_() {
-  if (!SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ENERGIE.TAB)) return { regels: [], soorten: ENERGIE.SOORTEN };
-  return { regels: leesTabel_(ENERGIE.TAB).filter(r => r["ID"]).map(r => { delete r["Bron"]; return r; }), soorten: ENERGIE.SOORTEN };
+  if (!SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ENERGIE.TAB)) return { regels: [], soorten: ENERGIE.SOORTEN, algemeen: ENERGIE.ADRES_ALGEMEEN };
+  return { regels: leesTabel_(ENERGIE.TAB).filter(r => r["ID"]).map(r => { delete r["Bron"]; return r; }), soorten: ENERGIE.SOORTEN, algemeen: ENERGIE.ADRES_ALGEMEEN };
 }
 
 // ---------------------------------------------------------------- Hulpfuncties en migratie

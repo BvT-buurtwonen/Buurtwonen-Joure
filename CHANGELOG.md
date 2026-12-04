@@ -2,6 +2,12 @@
 
 Gegenereerd uit `apps-script/Versie.gs` (VERSIEGESCHIEDENIS).
 
+## 1.22.0 – 2026-12-04
+
+- Nieuw tabblad Servicekosten (onder Meer op de telefoon): kosten per kostenpost, geboekte facturen, afrekening per jaar en energierekeningen; Overeenkomsten toont alleen nog de overeenkomsten
+- Factuur boeken: één factuur met meerdere regels, elk met een eigen kostenpost (bijv. glasbewassing apart van schoonmaak), bedragen incl. of excl. btw (+21%), pdf als bijlage (naar 04 Financieel/Servicekosten/<jaar>) of link
+- Meerdere facturen in één keer: plak regels 'datum; factuurnummer; leverancier; kostenpost; bedrag; omschrijving' (creditnota met min-bedrag); een al geboekte factuur wordt geweigerd
+
 ## 1.21.1 – 2026-12-04
 
 - Post: berichten aanvinken (of 'alles') en in één keer op 'Geen actie' zetten

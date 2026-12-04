@@ -3,10 +3,18 @@
  * Bij elke nieuwe versie: VERSIE ophogen, regel bovenaan VERSIEGESCHIEDENIS,
  * en zo nodig een migratie (eenmalige aanpassing van tabbladen) toevoegen.
  */
-const VERSIE = "1.21.1";
+const VERSIE = "1.22.0";
 
 // Alleen de laatste vijf versies; de volledige geschiedenis staat in CHANGELOG.md.
 const VERSIEGESCHIEDENIS = [
+  {
+    versie: "1.22.0", datum: "2026-12-04",
+    wijzigingen: [
+      "Nieuw tabblad Servicekosten (onder Meer op de telefoon): kosten per kostenpost, geboekte facturen, afrekening per jaar en energierekeningen; Overeenkomsten toont alleen nog de overeenkomsten",
+      "Factuur boeken: één factuur met meerdere regels, elk met een eigen kostenpost (bijv. glasbewassing apart van schoonmaak), bedragen incl. of excl. btw (+21%), pdf als bijlage (naar 04 Financieel/Servicekosten/<jaar>) of link",
+      "Meerdere facturen in één keer: plak regels 'datum; factuurnummer; leverancier; kostenpost; bedrag; omschrijving' (creditnota met min-bedrag); een al geboekte factuur wordt geweigerd"
+    ]
+  },
   {
     versie: "1.21.1", datum: "2026-12-04",
     wijzigingen: [
@@ -36,15 +44,6 @@ const VERSIEGESCHIEDENIS = [
       "Woningpaneel: onder 'Energie' staan nu ook de energiedocumenten uit de woningmap (bijv. 'eindafrekening energie'), naast de ingelezen Vandebron-rekeningen",
       "Woningen: de toelichtingsregel onder de tabel (\"Bron: 001_Joure_Woninggegevens…\") verschijnt niet meer als woningkaart",
       "Energie: standaardbijlagen bij een Vandebron-contract (zoals 'Bijlage A – Leveringsvoorwaarden') worden niet meer als rekening ingelezen; de knop 'Alles behalve nr. 9 vastleggen' zet de al ingelezen exemplaren op Genegeerd"
-    ]
-  },
-  {
-    versie: "1.19.1", datum: "2026-12-04",
-    wijzigingen: [
-      "Energie: een vastgelegde rekening kan nu worden gewijzigd (knop Wijzig in de lijst en in het woningpaneel), bijv. van woning naar nr. 9; de EAN gaat mee",
-      "Energie: het postadres van Buurtwonen (Ulohof 9) wordt niet meer als bouwnummer gezien; alleen het leverings-/aansluitadres telt. Staan er EAN's van meerdere woningen in één pdf, dan wordt er niet geraden",
-      "Energie: contracten (zoals 'Dynamisch contract') worden herkend; zonder bedrag wordt nr. 9 of lift + entree alleen vastgelegd, niet geboekt",
-      "Opdrachtbevestiging en offertebesluit: het e-mailadres kies je uit een keuzelijst met bekende contactpersonen van de leverancier (overeenkomsten, de offerte-mail in Post, partijen, contactpersonen) of 'Ander adres…'; de aanhef past zich aan"
     ]
   }
 ];

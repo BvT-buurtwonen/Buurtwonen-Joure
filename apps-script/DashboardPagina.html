@@ -175,7 +175,7 @@ tr.klik:hover td{background:#F7FAFD}
   nav button[data-tab=overzicht]:before{content:"🏠"}nav button[data-tab=woningen]:before{content:"👥"}
   nav button[data-tab=meldingen]:before{content:"🛠️"}nav button[data-tab=post]:before{content:"✉️"}
   nav button[data-tab=sociaal]:before{content:"🤝"}nav button[data-tab=contracten]:before{content:"📄"}
-  nav button[data-tab=financieel]:before{content:"💶"}nav button[data-tab=logboek]:before{content:"🕘"}nav button[data-tab=overeenkomsten]:before{content:"📑"}
+  nav button[data-tab=financieel]:before{content:"💶"}nav button[data-tab=logboek]:before{content:"🕘"}nav button[data-tab=overeenkomsten]:before{content:"📑"}nav button[data-tab=servicekosten]:before{content:"🧾"}
   nav .meerknop{display:flex}nav .meerknop:before{content:"☰"}
   nav button[data-tab=overzicht]{order:1}nav button[data-tab=woningen]{order:2}nav button[data-tab=meldingen]{order:3}nav button[data-tab=post]{order:4}nav .meerknop{order:9}
   nav .teller{position:absolute;top:2px;left:calc(50% + 6px);margin:0;padding:0 5px;font-size:10px}
@@ -225,6 +225,7 @@ tr.klik:hover td{background:#F7FAFD}
   <button data-tab="contracten" class="extra">Huurders &amp; contracten</button>
   <button data-tab="financieel" class="extra">Financieel</button>
   <button data-tab="overeenkomsten" class="extra">Overeenkomsten<span class="teller verborgen" id="tOvk" style="background:#E09B1A"></span></button>
+  <button data-tab="servicekosten" class="extra">Servicekosten<span class="teller verborgen" id="tSk" style="background:#E09B1A"></span></button>
   <button data-tab="logboek" class="extra">Logboek</button>
   <button class="meerknop" id="kMeer" type="button">Meer</button>
 </nav>
@@ -237,6 +238,7 @@ tr.klik:hover td{background:#F7FAFD}
   <section id="tab-contracten" class="verborgen"></section>
   <section id="tab-financieel" class="verborgen"></section>
   <section id="tab-overeenkomsten" class="verborgen"></section>
+  <section id="tab-servicekosten" class="verborgen"></section>
   <section id="tab-logboek" class="verborgen"></section>
 </main>
 <div class="scherm" id="scherm"></div>

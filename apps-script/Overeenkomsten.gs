@@ -252,11 +252,41 @@ function dashboardOvereenkomstVerwijderen(id) {
 }
 
 /** Kosten (factuur) boeken. f = {datum, overeenkomstId?, kostenpost, leverancier, omschrijving, bedrag, verdeelsleutel, factuurnummer, document} */
-function dashboardKostenregel(f) {
+/**
+ * Factuur/facturen boeken: regels = [{datum, factuurnummer, leverancier, kostenpost, bedrag, omschrijving, verdeelsleutel, overeenkomstId, document}].
+ * Meerdere regels met hetzelfde factuurnummer = één factuur met meerdere kostenposten. Een factuur die al geboekt is, wordt geweigerd.
+ * pdf = {naam, data (base64)} → Drive: 04 Financieel / Servicekosten / <jaar>, link bij alle regels zonder link.
+ */
+function dashboardKostenBoeken(regels, pdf) {
   vereisBeheerder_(); voerMigratiesUit_();
+  if (!regels || !regels.length) throw new Error("Geen regels om te boeken.");
   const lock = LockService.getDocumentLock(); lock.waitLock(20000);
-  try { boekKostenregel_(f); } finally { lock.releaseLock(); }
-  return dashboardGegevens();
+  const ids = []; let som = 0;
+  try {
+    const sleutel = (nr, lev) => String(nr).trim() + "#" + String(lev).trim().toLowerCase();
+    const bestaand = {};
+    leesTabel_(OVK.SK).forEach(k => { if (k["Factuurnummer"]) bestaand[sleutel(k["Factuurnummer"], k["Leverancier"])] = k["ID"]; });
+    regels.forEach(r => {
+      if (!r.factuurnummer) throw new Error("Factuurnummer ontbreekt.");
+      const b = bestaand[sleutel(r.factuurnummer, r.leverancier)];
+      if (b) throw new Error("Factuur " + r.factuurnummer + " van " + r.leverancier + " is al geboekt (" + b + "). Er is niets geboekt.");
+    });
+    let link = "";
+    if (pdf && pdf.data) {
+      const jaar = String(regels[0].datum).slice(0, 4);
+      const hoofd = hoofdmap_();
+      const sub = (ouder, naam) => { const it = ouder.getFoldersByName(naam); return it.hasNext() ? it.next() : ouder.createFolder(naam); };
+      const map = sub(sub(sub(hoofd, "04 Financieel"), "Servicekosten"), jaar);
+      link = map.createFile(Utilities.newBlob(Utilities.base64Decode(pdf.data), "application/pdf",
+        String(regels[0].datum).slice(0, 10) + " " + regels[0].leverancier + " " + regels[0].factuurnummer + ".pdf")).getUrl();
+    }
+    regels.forEach(r => {
+      ids.push(boekKostenregel_(Object.assign({}, r, { document: r.document || link, zonderDubbelcheck: true })));
+      som += bedragSK_(r.bedrag) || 0;
+    });
+  } finally { lock.releaseLock(); }
+  const n = new Set(regels.map(r => r.factuurnummer)).size;
+  return { tekst: n + " factuur/facturen geboekt in " + ids.length + " regel(s), samen € " + rond2_(som).toFixed(2).replace(".", ","), gegevens: dashboardGegevens() };
 }
 
 /** Boekt één kostenregel (zonder lock); geeft het SK-ID terug. Ook gebruikt door Energie.gs. */
@@ -265,7 +295,7 @@ function boekKostenregel_(f) {
   if (bedrag === null) throw new Error("Vul een bedrag in.");
   if (!f.datum) throw new Error("Vul de factuurdatum in.");
   const o = f.overeenkomstId ? leesTabel_(OVK.TAB).find(x => x["ID"] === f.overeenkomstId) : null;
-  if (f.factuurnummer) {
+  if (f.factuurnummer && !f.zonderDubbelcheck) {
     const dubbel = leesTabel_(OVK.SK).find(k => k["Factuurnummer"] && String(k["Factuurnummer"]).trim() === String(f.factuurnummer).trim() &&
       String(k["Leverancier"]).trim().toLowerCase() === String(f.leverancier || (o && o["Leverancier"]) || "").trim().toLowerCase());
     if (dubbel) throw new Error("Factuur " + f.factuurnummer + " is al geboekt (" + dubbel["ID"] + ").");

@@ -2,6 +2,12 @@
 
 Gegenereerd uit `apps-script/Versie.gs` (VERSIEGESCHIEDENIS).
 
+## 1.21.0 – 2026-12-04
+
+- Opgeschoond na de eenmalige verwerking van de Vandebron-historie: knoppen 'Alles behalve nr. 9 vastleggen', '🗑 Overige naar prullenbak', 'Vastleggen als overeenkomst' en de filter 'Per woning' verwijderd, met de bijbehorende code (adres- en contractherkenning)
+- Vandebron-facturen ophalen haalt alleen nog nieuwe mail op (vanaf de laatst ingelezen rekening); EAN van nr. 9 → gemeenschappelijke ruimte, andere EAN → lift + entree, EAN van een woning → zelf kiezen
+- De historie per woning blijft bewaard in het tabblad Energie en het woningpaneel
+
 ## 1.20.0 – 2026-12-04
 
 - Energie: knop 'Betalingen uit de bank' – plak de tabel met betalingen aan Vandebron (of kies een Rabobank-CSV); per betaling worden klantnummer, nota of eindafrekening, adres, notanummer en bedrag herkend

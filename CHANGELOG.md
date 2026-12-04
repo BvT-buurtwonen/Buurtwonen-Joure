@@ -2,6 +2,10 @@
 
 Gegenereerd uit `apps-script/Versie.gs` (VERSIEGESCHIEDENIS).
 
+## 1.18.1 – 2026-12-04
+
+- Dashboard en sheet startten niet ('MAANDEN_NL_ has already been declared'): dubbele naam in Energie.gs hernoemd; nieuwe controle tools/controleer_namen.py voorkomt dit voortaan
+
 ## 1.18.0 – 2026-12-04
 
 - Energierekeningen (Vandebron): knop 'Vandebron-facturen ophalen' (Overeenkomsten) en menu-onderdeel – zet het label 'projecten/001 Joure/Energie', bewaart de pdf's in Drive (04 Financieel/Energie) en leest factuurnummer, datum, EAN, periode, verbruik en bedrag

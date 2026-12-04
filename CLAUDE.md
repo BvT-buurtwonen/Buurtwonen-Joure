@@ -9,3 +9,4 @@
   zo nodig een migratie toevoegen, `CHANGELOG.md` bijwerken en een `.dat` maken met `tools/maak_update.py`.
 - Test schermen bij voorkeur in een echte browser met nagebootste `google.script.run` voordat je een update levert.
 - Persoonsgegevens van huurders (exports, CSV's, sheets) horen niet in deze repository.
+- Alle .gs-bestanden delen één globale ruimte: draai `python3 tools/controleer_namen.py` vóór elke update (geen dubbele namen).

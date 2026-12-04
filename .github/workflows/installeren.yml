@@ -33,6 +33,12 @@ jobs:
         with:
           node-version: 20
 
+      - name: Code controleren (dubbele namen en syntax)
+        run: |
+          python3 tools/controleer_namen.py
+          cat apps-script/*.gs > /tmp/alles.js
+          node --check /tmp/alles.js
+
       - name: clasp installeren
         run: npm install -g @google/clasp@3.4.1 --no-audit --no-fund --loglevel=error
 

@@ -103,7 +103,7 @@ function verwerk() {
   teken();
 }
 function teken() {
-  ({ overzicht: tOverzicht, woningen: tWoningen, post: tPost, meldingen: tMeldingen, sociaal: tSociaal, contracten: tContracten, financieel: tFinancieel, logboek: tLogboek })[tab]();
+  ({ overzicht: tOverzicht, woningen: tWoningen, post: tPost, meldingen: tMeldingen, sociaal: tSociaal, contracten: tContracten, financieel: tFinancieel, overeenkomsten: tOvereenkomsten, logboek: tLogboek })[tab]();
 }
 document.querySelectorAll('nav button[data-tab]').forEach(b => b.onclick = () => {
   tab = b.dataset.tab;
@@ -770,6 +770,144 @@ async function bewaarContact(id) {
   $('#cOpslaan').disabled = true; laden(true, 'Opslaan…');
   try { D = await server('dashboardContactpersoon', f); verwerk(); sluitAlles(); if (f.woning) openWoning(Number(f.woning)); toast('Contactpersoon opgeslagen'); }
   catch (e) { toast(e.message, true); $('#cOpslaan').disabled = false; } finally { laden(false); }
+}
+
+/* ================================================================ OVEREENKOMSTEN & SERVICEKOSTEN (sinds 1.16.0) */
+const skD = () => D.servicekosten || { overeenkomsten: [], kosten: [], afrekeningen: {}, lijsten: { kostenposten: [], statussen: [], frequenties: {}, sleutels: [], betaaldDoor: [] } };
+const dagenTot = s => s ? Math.round((new Date(String(s).slice(0, 10) + 'T12:00:00') - new Date()) / 864e5) : null;
+function skJaar() { const j = Object.keys(skD().afrekeningen).sort(); if (!UI.skJaar || j.indexOf(String(UI.skJaar)) < 0) UI.skJaar = j[j.length - 1]; return UI.skJaar; }
+function tOvereenkomsten() {
+  const S = skD(), f = UI.oFilter || 'Actief', z = (UI.oZoek || '').toLowerCase(), jaar = skJaar();
+  const A = S.afrekeningen[jaar] || { posten: [], contracten: [] };
+  const lijst = S.overeenkomsten.filter(o => (f === 'Alle' || (f === 'Actief' ? (o['Status'] !== 'Beëindigd' && o['Status'] !== 'Offerte') : o['Status'] === f))
+    && (!z || [o['ID'], o['Leverancier'], o['Omschrijving'], o['Kostenpost'], o['Contactpersoon'], o['Notitie']].join(' ').toLowerCase().includes(z)));
+  const actief = S.overeenkomsten.filter(o => o['Status'] === 'Lopend' || o['Status'] === 'Opdracht gegeven');
+  const jaarBedrag = actief.reduce((s, o) => s + (Number(o['Jaarbedrag (incl. btw)']) || 0), 0);
+  const kostenJaar = S.kosten.filter(k => String(k['Jaar']) === String(jaar)).sort((a, b) => String(b['Datum']).localeCompare(String(a['Datum'])));
+  const saldo = (A.totaalVoorschot || 0) - (A.totaalAandeel || 0);
+  const ovkRegel = o => {
+    const d = o['Status'] !== 'Beëindigd' ? dagenTot(o['Einddatum']) : null;
+    const bedrag = o['Bedrag per keer (incl. btw)'] !== '' && o['Bedrag per keer (incl. btw)'] != null
+      ? eur2(o['Bedrag per keer (incl. btw)']) + (o['Keren per jaar'] ? ' × ' + esc(o['Keren per jaar']) + ' = ' + eur(o['Jaarbedrag (incl. btw)']) + ' per jaar' : '') : 'bedrag nog niet ingevuld';
+    return `<li><span class="ico" style="background:#D5F5E3">📑</span><span class="tx"><b>${esc(o['Leverancier'])} – ${esc(o['Omschrijving'])}</b>
+      <small>${esc(o['ID'])} · ${esc(o['Kostenpost'])} · ${esc(o['Frequentie'] || '')} · ${bedrag} · ${esc(o['Verdeelsleutel'] || '')}${o['Betaald door'] && o['Betaald door'].indexOf('Eigenaar') === 0 ? ' · via MLA' : ''}
+      ${o['Ingangsdatum'] ? '<br>vanaf ' + dat(o['Ingangsdatum']) : ''}${o['Einddatum'] ? ' t/m ' + dat(o['Einddatum']) : ''}${o['Opzegtermijn'] ? ' · opzegtermijn ' + esc(o['Opzegtermijn']) : ''}
+      ${d !== null && d <= 60 ? ` <span class="badge b-laat">${d < 0 ? 'verlopen' : 'loopt af over ' + d + ' d'}</span>` : ''}
+      ${o['Contactpersoon'] || o['Telefoon'] || o['E-mail'] ? '<br>' + [esc(o['Contactpersoon']), tel(o['Telefoon']), mail(o['E-mail'])].filter(Boolean).join(' · ') : ''}
+      ${o['Document'] ? ` · <a href="${esc(o['Document'])}" target="_blank">document</a>` : ''}${o['Notitie'] ? '<br><i>' + esc(o['Notitie']) + '</i>' : ''}</small></span>
+      <span style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">${badge(o['Status'])}
+        <span style="display:flex;gap:6px"><button class="knop klein" onclick="kostenVenster('${esc(o['ID'])}')">+ Factuur</button><button class="knop grijs klein" onclick="ovkVenster('${esc(o['ID'])}')">Wijzig</button></span></span></li>`;
+  };
+  $('#tab-overeenkomsten').innerHTML = `
+    <div class="kpis">
+      <div class="kpi"><div class="l">Lopende overeenkomsten</div><div class="w">${actief.length}</div><div class="t">${S.overeenkomsten.filter(o => o['Status'] === 'Offerte').length} offerte(s)</div></div>
+      <div class="kpi"><div class="l">Kosten volgens overeenkomsten</div><div class="w">${eur(jaarBedrag)}</div><div class="t">per jaar · ${eur(jaarBedrag / 12)} p/m</div></div>
+      <div class="kpi oranje"><div class="l">Werkelijke kosten ${esc(jaar)}</div><div class="w">${eur(A.totaalWerkelijk)}</div><div class="t">waarvan ${eur(A.totaalDoorbelast)} door te belasten</div></div>
+      <div class="kpi"><div class="l">Voorschotten ${esc(jaar)}</div><div class="w">${eur(A.totaalVoorschot)}</div><div class="t">servicekosten uit huurcontracten</div></div>
+      <div class="kpi ${saldo < 0 ? 'rood' : 'groen'}"><div class="l">Saldo afrekening ${esc(jaar)}</div><div class="w">${eur(saldo)}</div><div class="t">${saldo < 0 ? 'huurders bijbetalen' : 'terug naar huurders'} · tot nu toe</div></div>
+    </div>
+    <div class="kaart"><h2>Overeenkomsten met leveranciers <span class="rechts"><button class="knop klein" onclick="ovkVenster()">+ Nieuwe overeenkomst</button></span></h2>
+      <div class="werkbalk">${['Actief', 'Offerte', 'Beëindigd', 'Alle'].map(s => `<button class="chip ${f === s ? 'actief' : ''}" onclick="UI.oFilter='${s}';tOvereenkomsten()">${s}</button>`).join('')}
+        <input class="zoek" placeholder="Zoek op leverancier, omschrijving, kostenpost…" value="${esc(UI.oZoek || '')}" oninput="UI.oZoek=this.value;tOvereenkomsten();this.focus();this.setSelectionRange(this.value.length,this.value.length)"></div>
+      <ul class="lijst">${lijst.map(ovkRegel).join('') || '<li class="leeg">Nog geen overeenkomsten. Leg bijvoorbeeld de opdracht voor de glasbewassing vast met "+ Nieuwe overeenkomst".</li>'}</ul></div>
+    <div class="kaart"><h2>Kosten per kostenpost <span class="rechts">${Object.keys(S.afrekeningen).sort().map(j => `<button class="chip ${String(j) === String(jaar) ? 'actief' : ''}" onclick="UI.skJaar='${j}';tOvereenkomsten()">${j}</button>`).join(' ')}
+        <button class="knop klein" onclick="kostenVenster()">+ Kosten boeken</button></span></h2>
+      <div class="tabelwrap"><table><thead><tr><th>Kostenpost</th><th class="num">Begroot (overeenkomsten)</th><th class="num">Werkelijk</th><th class="num">Door te belasten</th></tr></thead><tbody>
+        ${A.posten.map(p => `<tr><td>${esc(p.kostenpost)}</td><td class="num">${eur2(p.begroot)}</td><td class="num">${eur2(p.werkelijk)}</td><td class="num">${eur2(p.doorbelast)}</td></tr>`).join('') || '<tr><td colspan="4" class="leeg">Nog geen kosten in ' + esc(jaar) + '</td></tr>'}
+        ${A.posten.length ? `<tr><td><b>Totaal</b></td><td class="num"><b>${eur2(A.totaalBegroot)}</b></td><td class="num"><b>${eur2(A.totaalWerkelijk)}</b></td><td class="num"><b>${eur2(A.totaalDoorbelast)}</b></td></tr>` : ''}
+      </tbody></table></div>
+      <h3 style="font-size:13px;color:var(--grijs);margin:16px 0 8px">Geboekte facturen ${esc(jaar)} (${kostenJaar.length})</h3>
+      <div class="tabelwrap"><table><thead><tr><th>Datum</th><th>ID</th><th>Leverancier</th><th>Omschrijving</th><th>Kostenpost</th><th class="num">Bedrag</th><th>Verdeling</th><th>Factuur</th><th></th></tr></thead><tbody>
+        ${kostenJaar.map(k => `<tr><td class="nw">${dat(k['Datum'])}</td><td class="nw dim">${esc(k['ID'])}${k['Overeenkomst ID'] ? '<br>' + esc(k['Overeenkomst ID']) : ''}</td><td>${esc(k['Leverancier'])}</td><td>${esc(k['Omschrijving'])}</td>
+          <td>${esc(k['Kostenpost'])}</td><td class="num nw">${eur2(k['Bedrag (incl. btw)'])}</td><td class="dim">${esc(k['Verdeelsleutel'])}</td>
+          <td>${k['Document'] ? `<a href="${esc(k['Document'])}" target="_blank">${esc(k['Factuurnummer'] || 'document')}</a>` : esc(k['Factuurnummer'])}</td>
+          <td><button class="knop grijs klein" title="Verwijderen" onclick="kostenWeg('${esc(k['ID'])}')">✕</button></td></tr>`).join('') || '<tr><td colspan="9" class="leeg">Nog niets geboekt</td></tr>'}
+      </tbody></table></div></div>
+    <div class="kaart"><h2>Afrekening servicekosten ${esc(jaar)} <span class="rechts"><button class="knop klein" onclick="afrekeningVastleggen('${esc(jaar)}')">Afrekening vastleggen in sheet</button></span></h2>
+      <div class="inc-uitleg">Werkelijke kosten (door te belasten) verdeeld over ${esc(A.woonwoningen)} woonwoningen: gelijk deel ${eur2(A.perWoningGelijk)} per woning${A.perM2 ? ' + ' + eur2(A.perM2) + ' per m² GO' : ''}, naar rato van de huurperiode.
+        Voorschot = servicekosten p/m uit het huurcontract. Leegstand ${eur2(A.leegstand)} is voor rekening van Buurtwonen. Positief saldo = terugbetalen, negatief = bijbetalen.</div>
+      <div class="tabelwrap"><table><thead><tr><th>Ulohôf</th><th>Huurder</th><th>Periode</th><th class="num">Voorschot</th><th class="num">Aandeel kosten</th><th class="num">Saldo</th></tr></thead><tbody>
+        ${A.contracten.map(c => `<tr class="klik" onclick="openWoning(${Number(c.woning)})"><td>${esc(c.woning)}</td><td>${esc(c.huurder)} <span class="dim">${esc(c.contractId)}</span></td><td class="nw">${esc(c.periode)}</td>
+          <td class="num">${eur2(c.voorschot)}</td><td class="num">${eur2(c.aandeel)}</td><td class="num" style="font-weight:700;color:${c.saldo < 0 ? 'var(--rood)' : 'var(--groen)'}">${eur2(c.saldo)}</td></tr>`).join('') || '<tr><td colspan="6" class="leeg">Geen huurcontracten in dit jaar</td></tr>'}
+        ${A.contracten.length ? `<tr><td colspan="3"><b>Totaal</b></td><td class="num"><b>${eur2(A.totaalVoorschot)}</b></td><td class="num"><b>${eur2(A.totaalAandeel)}</b></td><td class="num"><b>${eur2(saldo)}</b></td></tr>` : ''}
+      </tbody></table></div></div>`;
+}
+function ovkVenster(id) {
+  const S = skD(), L = S.lijsten, o = id ? S.overeenkomsten.find(x => x['ID'] === id) : null, v = k => esc(o ? (o[k] == null ? '' : o[k]) : '');
+  openVenster(`<div class="kop"><h2>${o ? 'Overeenkomst ' + esc(o['ID']) + ' wijzigen' : 'Nieuwe overeenkomst'}</h2><button class="knop grijs klein" style="margin-left:auto" onclick="sluitAlles()">✕</button></div>
+    <div class="inh"><div class="velden">
+      <div class="veld"><label>Leverancier *</label><input id="oLev" value="${v('Leverancier')}" placeholder="bijv. Sappe" list="oLevLijst"><datalist id="oLevLijst">${[...new Set(S.overeenkomsten.map(x => x['Leverancier']))].map(x => `<option value="${esc(x)}">`).join('')}</datalist></div>
+      <div class="veld twee"><label>Omschrijving *</label><input id="oOms" value="${v('Omschrijving')}" placeholder="bijv. glasbewassing buitenzijde alle woningen en algemene ruimten"></div>
+      <div class="veld"><label>Kostenpost</label><select id="oPost">${opties(L.kostenposten, o ? o['Kostenpost'] : '')}</select></div>
+      <div class="veld"><label>Status</label><select id="oStatus">${opties(L.statussen, o ? o['Status'] : 'Opdracht gegeven')}</select></div>
+      <div class="veld"><label>Opdrachtdatum</label><input type="date" id="oOpdr" value="${v('Opdrachtdatum') || (o ? '' : new Date().toISOString().slice(0, 10))}"></div>
+      <div class="veld"><label>Ingangsdatum</label><input type="date" id="oIn" value="${v('Ingangsdatum')}"></div>
+      <div class="veld"><label>Einddatum</label><input type="date" id="oEind" value="${v('Einddatum')}"></div>
+      <div class="veld"><label>Opzegtermijn</label><input id="oOpzeg" value="${v('Opzegtermijn')}" placeholder="bijv. 1 maand"></div>
+      <div class="veld"><label>Frequentie</label><select id="oFreq" onchange="const k=skD().lijsten.frequenties[this.value];if(k)$('#oKeren').value=k">${opties(Object.keys(L.frequenties), o ? o['Frequentie'] : 'Per kwartaal')}</select></div>
+      <div class="veld"><label>Bedrag per keer (incl. btw)</label><input id="oBedrag" inputmode="decimal" value="${v('Bedrag per keer (incl. btw)')}" placeholder="bijv. 450,00"></div>
+      <div class="veld"><label>Keren per jaar</label><input id="oKeren" inputmode="decimal" value="${o ? v('Keren per jaar') : (L.frequenties['Per kwartaal'] || '')}"></div>
+      <div class="veld"><label>Verdeelsleutel servicekosten</label><select id="oSleutel">${opties(L.sleutels, o ? o['Verdeelsleutel'] : L.sleutels[0])}</select></div>
+      <div class="veld twee"><label>Betaald door</label><select id="oBetaald">${opties(L.betaaldDoor, o ? o['Betaald door'] : L.betaaldDoor[0])}</select></div>
+      <div class="veld"><label>Contactpersoon</label><input id="oCp" value="${v('Contactpersoon')}"></div>
+      <div class="veld"><label>Telefoon</label><input id="oTel" value="${v('Telefoon')}"></div>
+      <div class="veld"><label>E-mail</label><input id="oMail" value="${v('E-mail')}"></div>
+      <div class="veld vol"><label>Link naar offerte / contract (Drive)</label><input id="oDoc" value="${v('Document')}" placeholder="https://drive.google.com/…"></div>
+      <div class="veld vol"><label>Notitie</label><textarea id="oNot" placeholder="bijv. glas 2× per jaar binnen, 4× buiten; sleutel via huismeester">${v('Notitie')}</textarea></div>
+    </div></div>
+    <div class="voet"><span class="melding dim">Bedragen incl. btw. "Niet doorbelasten" = komt niet in de afrekening.</span><button class="knop grijs" onclick="sluitAlles()">Annuleren</button><button class="knop" id="oOpslaan" onclick="bewaarOvk('${o ? esc(o['ID']) : ''}')">Opslaan</button></div>`);
+}
+async function bewaarOvk(id) {
+  const g = s => $(s).value.trim();
+  const f = { id: id, leverancier: g('#oLev'), omschrijving: g('#oOms'), kostenpost: g('#oPost'), status: g('#oStatus'), opdrachtdatum: g('#oOpdr'),
+    ingangsdatum: g('#oIn'), einddatum: g('#oEind'), opzegtermijn: g('#oOpzeg'), frequentie: g('#oFreq'), bedrag: g('#oBedrag'), keren: g('#oKeren'),
+    verdeelsleutel: g('#oSleutel'), betaaldDoor: g('#oBetaald'), contactpersoon: g('#oCp'), telefoon: g('#oTel'), email: g('#oMail'), document: g('#oDoc'), notitie: g('#oNot') };
+  if (!f.leverancier || !f.omschrijving) { toast('Vul leverancier en omschrijving in', true); return; }
+  $('#oOpslaan').disabled = true; laden(true, 'Opslaan…');
+  try { D = await server('dashboardOvereenkomst', f); verwerk(); sluitAlles(); toast('Overeenkomst opgeslagen'); }
+  catch (e) { toast(e.message, true); $('#oOpslaan').disabled = false; } finally { laden(false); }
+}
+function kostenVenster(ovkId) {
+  const S = skD(), L = S.lijsten, o = ovkId ? S.overeenkomsten.find(x => x['ID'] === ovkId) : null;
+  const ovkOpties = '<option value="">– geen (losse kosten) –</option>' + S.overeenkomsten.filter(x => x['Status'] !== 'Offerte' || x['ID'] === ovkId)
+    .map(x => `<option value="${esc(x['ID'])}" ${o && x['ID'] === o['ID'] ? 'selected' : ''}>${esc(x['ID'])} – ${esc(x['Leverancier'])}: ${esc(x['Omschrijving'])}</option>`).join('');
+  openVenster(`<div class="kop"><h2>Kosten boeken (factuur)</h2><button class="knop grijs klein" style="margin-left:auto" onclick="sluitAlles()">✕</button></div>
+    <div class="inh"><div class="velden">
+      <div class="veld vol"><label>Overeenkomst</label><select id="kOvk" onchange="kostenVulIn(this.value)">${ovkOpties}</select></div>
+      <div class="veld"><label>Factuurdatum *</label><input type="date" id="kDat" value="${new Date().toISOString().slice(0, 10)}"></div>
+      <div class="veld"><label>Bedrag (incl. btw) *</label><input id="kBedrag" inputmode="decimal" value="${o && o['Bedrag per keer (incl. btw)'] !== '' && o['Bedrag per keer (incl. btw)'] != null ? esc(String(o['Bedrag per keer (incl. btw)']).replace('.', ',')) : ''}"></div>
+      <div class="veld"><label>Factuurnummer</label><input id="kNr"></div>
+      <div class="veld"><label>Leverancier</label><input id="kLev" value="${esc(o ? o['Leverancier'] : '')}"></div>
+      <div class="veld"><label>Kostenpost</label><select id="kPost">${opties(L.kostenposten, o ? o['Kostenpost'] : '')}</select></div>
+      <div class="veld"><label>Verdeelsleutel</label><select id="kSleutel">${opties(L.sleutels, o ? o['Verdeelsleutel'] : L.sleutels[0])}</select></div>
+      <div class="veld vol"><label>Omschrijving</label><input id="kOms" value="${esc(o ? o['Omschrijving'] : '')}" placeholder="bijv. glasbewassing december"></div>
+      <div class="veld vol"><label>Link naar factuur (Drive)</label><input id="kDoc" placeholder="https://drive.google.com/…"></div>
+    </div></div>
+    <div class="voet"><button class="knop grijs" onclick="sluitAlles()">Annuleren</button><button class="knop" id="kOpslaan" onclick="bewaarKosten()">Boeken</button></div>`);
+}
+function kostenVulIn(id) {
+  const o = skD().overeenkomsten.find(x => x['ID'] === id); if (!o) return;
+  $('#kLev').value = o['Leverancier'] || ''; $('#kPost').value = o['Kostenpost'] || ''; $('#kSleutel').value = o['Verdeelsleutel'] || '';
+  $('#kOms').value = o['Omschrijving'] || ''; if (!$('#kBedrag').value && o['Bedrag per keer (incl. btw)'] !== '') $('#kBedrag').value = String(o['Bedrag per keer (incl. btw)']).replace('.', ',');
+}
+async function bewaarKosten() {
+  const g = s => $(s).value.trim();
+  const f = { overeenkomstId: g('#kOvk'), datum: g('#kDat'), bedrag: g('#kBedrag'), factuurnummer: g('#kNr'), leverancier: g('#kLev'),
+    kostenpost: g('#kPost'), verdeelsleutel: g('#kSleutel'), omschrijving: g('#kOms'), document: g('#kDoc') };
+  if (!f.datum || !f.bedrag) { toast('Vul datum en bedrag in', true); return; }
+  $('#kOpslaan').disabled = true; laden(true, 'Boeken…');
+  try { D = await server('dashboardKostenregel', f); UI.skJaar = f.datum.slice(0, 4); verwerk(); sluitAlles(); toast('Kosten geboekt'); }
+  catch (e) { toast(e.message, true); $('#kOpslaan').disabled = false; } finally { laden(false); }
+}
+async function kostenWeg(id) {
+  if (!confirm('Kostenregel ' + id + ' verwijderen?')) return;
+  laden(true, 'Verwijderen…');
+  try { D = await server('dashboardKostenregelVerwijderen', id); verwerk(); toast(id + ' verwijderd'); } catch (e) { toast(e.message, true); } finally { laden(false); }
+}
+async function afrekeningVastleggen(jaar) {
+  laden(true, 'Afrekening ' + jaar + ' vastleggen…');
+  try { const r = await server('dashboardAfrekeningVastleggen', jaar); toast('Vastgelegd in tabblad "' + r.tabblad + '"'); window.open(r.url, '_blank'); }
+  catch (e) { toast(e.message, true); } finally { laden(false); }
 }
 
 /* ================================================================ POST (sinds 1.14.0) */

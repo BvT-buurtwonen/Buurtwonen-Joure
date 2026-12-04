@@ -79,6 +79,7 @@ main{padding:22px 24px 60px;max-width:1500px;margin:0 auto}
 .mk:hover{box-shadow:0 4px 12px rgba(16,24,40,.14)}.mk.spoed{border-left-color:var(--rood)}.mk.laat{outline:2px solid var(--rood)}
 .mk .t1{display:flex;justify-content:space-between;font-size:11px;color:var(--grijs)}.mk .t2{font-weight:700;margin:3px 0;color:var(--inkt)}.mk .t3{display:flex;gap:4px;flex-wrap:wrap;align-items:center;font-size:11px;color:var(--grijs)}
 .schakel{display:inline-flex;border:1px solid var(--lijn);border-radius:8px;overflow:hidden}.schakel button{border:0;background:#fff;padding:7px 12px;font:inherit;cursor:pointer}.schakel button.actief{background:var(--donker);color:#fff}
+.b-Lopend{background:var(--groen-bg);color:var(--groen)}.b-Opdracht{background:var(--lblauw-bg);color:var(--donker)}.b-Offerte{background:#FFF2B3;color:#7A5B00}
 .b-In{background:var(--lblauw-bg);color:var(--donker)}.b-Afgehandeld{background:var(--groen-bg);color:var(--groen)}
 .b-Spoed{background:var(--rood);color:#fff}.b-Normaal{background:var(--grijs-bg);color:var(--inkt)}.b-Laag{background:#fff;border:1px solid var(--lijn);color:var(--grijs)}
 .b-Verhuurd{background:var(--groen-bg);color:var(--groen)}.b-Opgezegd{background:var(--oranje-bg);color:var(--oranje)}.b-Beëindigd{background:var(--grijs-bg);color:var(--grijs)}
@@ -174,7 +175,7 @@ tr.klik:hover td{background:#F7FAFD}
   nav button[data-tab=overzicht]:before{content:"🏠"}nav button[data-tab=woningen]:before{content:"👥"}
   nav button[data-tab=meldingen]:before{content:"🛠️"}nav button[data-tab=post]:before{content:"✉️"}
   nav button[data-tab=sociaal]:before{content:"🤝"}nav button[data-tab=contracten]:before{content:"📄"}
-  nav button[data-tab=financieel]:before{content:"💶"}nav button[data-tab=logboek]:before{content:"🕘"}
+  nav button[data-tab=financieel]:before{content:"💶"}nav button[data-tab=logboek]:before{content:"🕘"}nav button[data-tab=overeenkomsten]:before{content:"📑"}
   nav .meerknop{display:flex}nav .meerknop:before{content:"☰"}
   nav button[data-tab=overzicht]{order:1}nav button[data-tab=woningen]{order:2}nav button[data-tab=meldingen]{order:3}nav button[data-tab=post]{order:4}nav .meerknop{order:9}
   nav .teller{position:absolute;top:2px;left:calc(50% + 6px);margin:0;padding:0 5px;font-size:10px}
@@ -223,6 +224,7 @@ tr.klik:hover td{background:#F7FAFD}
   <button data-tab="sociaal" class="extra">Sociaal<span class="teller verborgen" id="tSoc" style="background:#8E44AD"></span></button>
   <button data-tab="contracten" class="extra">Huurders &amp; contracten</button>
   <button data-tab="financieel" class="extra">Financieel</button>
+  <button data-tab="overeenkomsten" class="extra">Overeenkomsten</button>
   <button data-tab="logboek" class="extra">Logboek</button>
   <button class="meerknop" id="kMeer" type="button">Meer</button>
 </nav>
@@ -234,6 +236,7 @@ tr.klik:hover td{background:#F7FAFD}
   <section id="tab-sociaal" class="verborgen"></section>
   <section id="tab-contracten" class="verborgen"></section>
   <section id="tab-financieel" class="verborgen"></section>
+  <section id="tab-overeenkomsten" class="verborgen"></section>
   <section id="tab-logboek" class="verborgen"></section>
 </main>
 <div class="scherm" id="scherm"></div>

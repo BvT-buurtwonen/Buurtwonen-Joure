@@ -841,8 +841,8 @@ function tOvereenkomsten() {
 function ovkVenster(id) {
   const S = skD(), L = S.lijsten, o = id ? S.overeenkomsten.find(x => x['ID'] === id) : null, v = k => esc(o ? (o[k] == null ? '' : o[k]) : '');
   openVenster(`<div class="kop"><h2>${o ? 'Overeenkomst ' + esc(o['ID']) + ' wijzigen' : 'Nieuwe overeenkomst'}</h2><button class="knop grijs klein" style="margin-left:auto" onclick="sluitAlles()">✕</button></div>
-    <div class="inh"><div class="velden">
-      <div class="veld"><label>Leverancier *</label><input id="oLev" value="${v('Leverancier')}" placeholder="bijv. Sappe" list="oLevLijst"><datalist id="oLevLijst">${[...new Set(S.overeenkomsten.map(x => x['Leverancier']))].map(x => `<option value="${esc(x)}">`).join('')}</datalist></div>
+    <div class="inh"><div id="oOfferteHint"></div><div class="velden">
+      <div class="veld"><label>Leverancier *</label><input id="oLev" value="${v('Leverancier')}" placeholder="bijv. Sappe" list="oLevLijst" oninput="ovkOfferteHint()"><datalist id="oLevLijst">${[...new Set(S.overeenkomsten.map(x => x['Leverancier']))].map(x => `<option value="${esc(x)}">`).join('')}</datalist></div>
       <div class="veld twee"><label>Omschrijving *</label><input id="oOms" value="${v('Omschrijving')}" placeholder="bijv. glasbewassing buitenzijde alle woningen en algemene ruimten"></div>
       <div class="veld"><label>Kostenpost</label><select id="oPost">${opties(L.kostenposten, o ? o['Kostenpost'] : '')}</select></div>
       <div class="veld"><label>Status</label><select id="oStatus">${opties(L.statussen, o ? o['Status'] : 'Opdracht gegeven')}</select></div>
@@ -858,10 +858,34 @@ function ovkVenster(id) {
       <div class="veld"><label>Contactpersoon</label><input id="oCp" value="${v('Contactpersoon')}"></div>
       <div class="veld"><label>Telefoon</label><input id="oTel" value="${v('Telefoon')}"></div>
       <div class="veld"><label>E-mail</label><input id="oMail" value="${v('E-mail')}"></div>
-      <div class="veld vol"><label>Link naar offerte / contract (Drive)</label><input id="oDoc" value="${v('Document')}" placeholder="https://drive.google.com/…"></div>
+      <div class="veld vol"><label>Link naar offerte / contract (Drive) <a href="#" id="oDocOpen" target="_blank" style="font-weight:400;margin-left:6px;${o && o['Document'] ? '' : 'display:none'}">📄 openen</a></label>
+        <input id="oDoc" value="${v('Document')}" placeholder="https://drive.google.com/…" oninput="ovkDocLink()"></div>
       <div class="veld vol"><label>Notitie</label><textarea id="oNot" placeholder="bijv. glas 2× per jaar binnen, 4× buiten; sleutel via huismeester">${v('Notitie')}</textarea></div>
     </div></div>
     <div class="voet"><span class="melding dim">Bedragen incl. btw. "Niet doorbelasten" = komt niet in de afrekening.</span><button class="knop grijs" onclick="sluitAlles()">Annuleren</button><button class="knop" id="oOpslaan" onclick="bewaarOvk('${o ? esc(o['ID']) : ''}')">Opslaan</button></div>`);
+  if (!o) ovkOfferteHint();
+}
+/** Link "openen" bij het documentveld bijwerken. */
+function ovkDocLink() {
+  const u = $('#oDoc').value.trim(), a = $('#oDocOpen');
+  a.style.display = /^https?:\/\//.test(u) ? '' : 'none'; a.href = u || '#';
+}
+/** Bij een nieuwe overeenkomst: ligt er al een offerte of offerte-mail (Post) van deze leverancier? Dan tonen en laten openen. */
+function ovkOfferteHint() {
+  const doos = $('#oOfferteHint'); if (!doos || $('#venster h2').textContent.indexOf('Nieuwe') !== 0) return;
+  const z = $('#oLev').value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const n = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const offertes = skD().overeenkomsten.filter(o => o['Status'] === 'Offerte' && (!z || n(o['Leverancier']).includes(z)));
+  const post = postAlle().filter(p => p['Bijlagen'] && isOfferteMail(p) && p['Status'] === 'Te behandelen' && (!z || n(p['Onderwerp'] + ' ' + p['Van'] + ' ' + p['E-mail']).includes(z)));
+  if (!offertes.length && !post.length) { doos.innerHTML = ''; return; }
+  doos.innerHTML = `<div style="background:#FFF8E1;border:1px solid #F2D27A;border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:13px">
+    <b>Er ligt al een offerte${z ? ' van deze leverancier' : ''}.</b> Beoordeel die liever, dan blijven offerte en opdracht aan elkaar gekoppeld.
+    ${offertes.map(o => `<div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap"><span><b>${esc(o['ID'])}</b> ${esc(o['Leverancier'])} – ${esc(o['Omschrijving'])}</span>
+      ${o['Document'] ? `<a class="knop grijs klein" href="${esc(o['Document'])}" target="_blank">📄 Offerte openen</a>` : ''}
+      <button class="knop klein" onclick="offerteVenster('${esc(o['ID'])}')">✓ Beoordelen</button></div>`).join('')}
+    ${post.map(p => `<div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap"><span>📨 ${esc(p['Post ID'])} – ${esc(p['Onderwerp'])} <span class="dim">(nog in Post)</span></span>
+      <a class="knop grijs klein" href="${esc(p['Bijlagen'])}" target="_blank">📄 Bijlage openen</a>
+      <button class="knop klein" onclick="sluitAlles();postVenster('${esc(p['Post ID'])}')">Vanuit Post vastleggen</button></div>`).join('')}</div>`;
 }
 async function bewaarOvk(id) {
   const g = s => $(s).value.trim();
@@ -992,8 +1016,8 @@ function energieKaart() {
     .sort((a, b) => f === 'Per woning' ? (Number(a['Woning']) - Number(b['Woning']) || String(b['Factuurdatum']).localeCompare(String(a['Factuurdatum'])))
       : String(b['Factuurdatum']).localeCompare(String(a['Factuurdatum'])));
   const open = E.regels.filter(r => r['Status'] === 'Te controleren').length;
-  return `<div class="kaart"><h2>⚡ Energierekeningen <span class="rechts">${open ? open + ' te controleren · ' : ''}<button class="knop klein" id="eOphalen" onclick="energieOphalen()">Vandebron-facturen ophalen</button></span></h2>
-    <div class="inc-uitleg">Nr. 9 (gemeenschappelijke ruimte) en lift + entree worden na controle servicekosten (gelijk per woning doorbelast). Rekeningen van leegstaande woningen worden alleen per bouwnummer vastgelegd.</div>
+  return `<div class="kaart"><h2>⚡ Energierekeningen <span class="rechts">${open ? open + ' te controleren · <button class="knop klein" onclick="energieAllesVastleggen()" title="Alle rekeningen behalve nr. 9 vastleggen als historie bij het bouwnummer">Alles behalve nr. 9 vastleggen bij woning</button> ' : ''}<button class="knop klein" id="eOphalen" onclick="energieOphalen()">Vandebron-facturen ophalen</button></span></h2>
+    <div class="inc-uitleg">Nr. 9 (gemeenschappelijke ruimte) en lift + entree worden na controle servicekosten (gelijk per woning doorbelast). Rekeningen van de woningen zijn alleen historie: die worden per bouwnummer vastgelegd, zonder verrekening.</div>
     <div class="werkbalk">${['Te controleren', 'Geboekt', 'Geregistreerd', 'Per woning', 'Alle'].map(s => `<button class="chip ${f === s ? 'actief' : ''}" onclick="UI.eFilter='${s}';tOvereenkomsten()">${s}</button>`).join('')}</div>
     <div class="tabelwrap"><table><thead><tr><th>Datum</th><th>ID</th><th>Aansluiting</th><th>Soort</th><th>Periode</th><th class="num">kWh</th><th class="num">Bedrag</th><th>Status</th><th></th></tr></thead><tbody>
       ${lijst.map(r => `<tr><td class="nw">${dat(r['Factuurdatum'])}</td><td class="nw dim">${esc(r['ID'])}<br>${esc(r['Factuurnummer'])}</td>
@@ -1005,8 +1029,14 @@ function energieKaart() {
     </tbody></table></div></div>`;
 }
 async function energieOphalen() {
-  laden(true, 'Vandebron-facturen ophalen en lezen… (kan een paar minuten duren)');
+  laden(true, 'Vandebron-facturen ophalen en lezen… (max. ± 2 minuten per keer)');
   try { const r = await server('dashboardEnergieOphalen'); D = r.gegevens; verwerk(); UI.eFilter = 'Te controleren'; tOvereenkomsten(); toast(r.tekst, /Niet gelukt/.test(r.tekst)); }
+  catch (e) { toast(e.message, true); } finally { laden(false); }
+}
+async function energieAllesVastleggen() {
+  if (!confirm('Alle rekeningen behalve nr. 9 vastleggen als historie bij het bouwnummer? Er wordt niets verrekend. Rekeningen zonder bouwnummer worden eerst opnieuw gelezen.')) return;
+  laden(true, 'Vastleggen bij de woningen… (max. ± 2 minuten per keer)');
+  try { const r = await server('dashboardEnergieAllesVastleggen'); D = r.gegevens; verwerk(); toast(r.tekst); }
   catch (e) { toast(e.message, true); } finally { laden(false); }
 }
 function energieVenster(id) {

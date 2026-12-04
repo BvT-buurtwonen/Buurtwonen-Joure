@@ -2,6 +2,14 @@
 
 Gegenereerd uit `apps-script/Versie.gs` (VERSIEGESCHIEDENIS).
 
+## 1.19.0 – 2026-12-04
+
+- Opdrachtbevestiging: knop '✉ Bevestiging' bij een opdracht, en direct na het aanmaken van een nieuwe opdracht; standaard direct versturen (concept kan ook)
+- De getekende offerte gaat als pdf-bijlage mee: kies de pdf uit de map van de leverancier (nieuwste eerst), met 'Openen om te tekenen' en ↻ om na het tekenen te vernieuwen; ook bij goedkeuren van een offerte
+- Overeenkomst verwijderen (Wijzig → Verwijderen), bijv. bij een dubbele; kan niet als er al facturen aan gekoppeld zijn
+- Opschoning: uitgevoerde migraties en de functies die alleen daarvoor dienden verwijderd, .dat-updates en 'Vorige versie terugzetten' uit het menu (installeren en terugzetten gaan via GitHub), ongebruikte functies weg; 'Versie-informatie' toont de installatiedatum
+- Bijwerken vanuit GitHub: controleren haalt alleen nog Versie.gs op (sneller)
+
 ## 1.18.2 – 2026-12-04
 
 - Energierekeningen ophalen is sneller: alleen rekeningen vanaf 2025, al verwerkte mails worden niet meer geopend, nieuwste eerst

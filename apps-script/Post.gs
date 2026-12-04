@@ -41,27 +41,6 @@ function postMigratie_() {
   b.hideColumns(9);
 }
 
-/**
- * Migratie 1.14.0: Gmail-meldingen die nog niemand heeft behandeld (status Nieuw, geen partij) worden bericht in Post,
- * zodat je ook daarvoor kiest: klacht, sociaal, algemeen of geen actie. De meldingsregel verdwijnt.
- */
-function meldingenNaarPost_() {
-  const naam = CONFIG.TABBLADEN.MELDINGEN;
-  const kandidaten = leesTabel_(naam).filter(m => m["Melding ID"] && m["Bron"] === "Gmail" && m["Status"] === ST.NIEUW && !m["Partij"]);
-  kandidaten.forEach(m => {
-    const mail = (String(m["Afhandeling & notities"] || "").match(/uit Gmail \(([^)\s]+@[^)\s]+)\)/i) || [])[1] || "";
-    voegRijToe_(POST.TAB, {
-      "Post ID": volgendPostId_(), "Ontvangen": m["Datum"], "Van": m["Melder"] || mail, "E-mail": mail,
-      "Onderwerp": m["Titel"] || "", "Tekst": String(m["Omschrijving"] || "").slice(0, 5000), "Woning": m["Woning"],
-      "Bijlagen": m["Foto's"] || "", "Gmail-draad": m["Gmail-draad"] || "", "Status": POST.OPEN,
-      "Afhandeling": "was melding " + m["Melding ID"]
-    });
-  });
-  // van onder naar boven verwijderen, zodat de rijnummers kloppen
-  kandidaten.map(m => m._rij).sort((a, b) => b - a).forEach(r => blad_(naam).deleteRow(r));
-  return kandidaten.length;
-}
-
 function volgendPostId_() {
   const jaar = datumTekst_(new Date(), "yyyy");
   const props = PropertiesService.getDocumentProperties();

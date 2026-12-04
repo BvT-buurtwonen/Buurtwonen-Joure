@@ -203,27 +203,6 @@ function maandNaam_(sleutel) {
   return n[Number(m) - 1] + " " + j;
 }
 
-// ---------------------------------------------------------------- Migratie 1.6.0
-
-function betalingenMigratie_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  if (ss.getSheetByName(BET.REGELS)) return;
-  const R = CONFIG.KOPRIJ;
-  const b = ss.insertSheet(BET.REGELS);
-  b.setHiddenGridlines(true).setTabColor("#2E7D32");
-  b.getRange("A1").setValue("Betalingsregels").setFontSize(16).setFontWeight("bold").setFontColor("#0B3D5C");
-  b.getRange("A2").setValue("Elke betaling die via 💶 Huurbetalingen wordt ingevoerd, met wie en wanneer. De bedragen staan opgeteld in tabblad Huurbetalingen. Niet met de hand wijzigen.")
-    .setFontSize(9).setFontStyle("italic").setFontColor("#6B7785");
-  b.getRange(R, 1, 1, BET.KOP.length).setValues([BET.KOP]).setFontWeight("bold").setFontColor("#FFFFFF").setBackground("#0079C2");
-  [110, 60, 180, 90, 90, 120, 200, 240, 130, 200].forEach((w, i) => b.setColumnWidth(i + 1, w));
-  b.setFrozenRows(R);
-  const n = b.getMaxRows() - R;
-  b.getRange(R + 1, 1, n, 1).setNumberFormat("dd-mm-yyyy");
-  b.getRange(R + 1, 4, n, 1).setNumberFormat("€ #,##0.00;[Red]€ -#,##0.00");
-  b.getRange(R + 1, 5, n, 1).setNumberFormat("mmm yyyy");
-  b.getRange(R + 1, 9, n, 1).setNumberFormat("dd-mm-yyyy hh:mm");
-}
-
 // ---------------------------------------------------------------- Pagina voor de administratie (?pagina=betalingen)
 
 function toonBetalingenLink() {

@@ -59,31 +59,6 @@ function gmailStandBewaren_(sleutel, tijdstip) {
   PropertiesService.getDocumentProperties().setProperty(sleutel, String(tijdstip));
 }
 
-/**
- * Eenmalig (migratie 1.12.0): mails met de oude labels "projecten-001-joure-klachten" en "…-verwerkt"
- * krijgen het ene label "projecten-001-joure"; de oude labels gaan eraf en worden verwijderd als ze leeg zijn.
- */
-function zetOudeLabelsOm_() {
-  const M = CONFIG.MELDINGEN;
-  const nieuw = gmailLabel_(M.LABEL);
-  const oud = (M.OUDE_LABELS || []).map(labelZoekvorm_);
-  const oudeLabels = GmailApp.getUserLabels().filter(l => oud.indexOf(labelZoekvorm_(l.getName())) > -1 &&
-    labelZoekvorm_(l.getName()) !== labelZoekvorm_(nieuw.getName()));
-  let omgezet = 0;
-  oudeLabels.forEach(l => {
-    let threads;
-    while ((threads = l.getThreads(0, 100)).length) {
-      nieuw.addToThreads(threads);
-      l.removeFromThreads(threads);
-      omgezet += threads.length;
-    }
-    // Leeg en geen sublabels eronder: weg ermee, zodat er één label overblijft
-    const naam = l.getName();
-    if (!GmailApp.getUserLabels().some(x => x.getName().indexOf(naam + "/") === 0)) l.deleteLabel();
-  });
-  return omgezet;
-}
-
 // ---------------------------------------------------------------- Tekst & afzender
 
 function isDoorgestuurd_(onderwerp, tekst) {

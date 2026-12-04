@@ -42,24 +42,14 @@ function githubVerzoek_(pad, raw) {
   return raw ? r.getContentText("UTF-8") : JSON.parse(r.getContentText("UTF-8"));
 }
 
-/** Haalt de nieuwste versie op: {sha, commitTekst, versie, datum, wijzigingen, bestanden}. */
-function githubPakket_(sha) {
-  if (!sha) sha = githubVerzoek_("/commits/" + GITHUB.TAK).sha;
+/** Versie in GitHub: alleen Versie.gs wordt opgehaald. {sha, commitTekst, versie, datum, wijzigingen} */
+function githubPakket_() {
+  const sha = githubVerzoek_("/commits/" + GITHUB.TAK).sha;
   const commit = githubVerzoek_("/commits/" + sha);
-  const lijst = githubVerzoek_("/contents/" + GITHUB.MAP + "?ref=" + sha).filter(f => f.type === "file" && /\.(gs|html|json)$/.test(f.name));
-  const bestanden = lijst.map(f => {
-    const ext = f.name.slice(f.name.lastIndexOf("."));
-    return {
-      name: f.name.slice(0, f.name.lastIndexOf(".")),
-      type: ext === ".json" ? "JSON" : ext === ".html" ? "HTML" : "SERVER_JS",
-      source: githubVerzoek_("/contents/" + GITHUB.MAP + "/" + encodeURIComponent(f.name) + "?ref=" + sha, true)
-    };
-  });
-  const versieBestand = bestanden.find(b => b.name === "Versie");
-  if (!versieBestand) throw new Error("In GitHub ontbreekt " + GITHUB.MAP + "/Versie.gs.");
-  const info = new Function(versieBestand.source + "\nreturn { versie: VERSIE, g: VERSIEGESCHIEDENIS[0] };")();
+  const bron = githubVerzoek_("/contents/" + GITHUB.MAP + "/Versie.gs?ref=" + sha, true);
+  const info = new Function(bron + "\nreturn { versie: VERSIE, g: VERSIEGESCHIEDENIS[0] };")();
   return { sha: sha, commitTekst: String(commit.commit.message).split("\n")[0], versie: info.versie,
-    datum: (info.g && info.g.datum) || "", wijzigingen: (info.g && info.g.wijzigingen) || [], bestanden: bestanden };
+    datum: (info.g && info.g.datum) || "", wijzigingen: (info.g && info.g.wijzigingen) || [] };
 }
 
 /** Voor het dialoogvenster: wat staat er in GitHub en is dat nieuwer? */

@@ -329,156 +329,10 @@ function moetOpvolgen_(m) {
 
 // ---------------------------------------------------------------- Migratie 1.4.0
 
-function partijenMigratie_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const R = CONFIG.KOPRIJ;
-
-  // 1. Tabblad Partijen
-  let pb = ss.getSheetByName(PARTIJEN_TAB);
-  if (!pb) {
-    pb = ss.insertSheet(PARTIJEN_TAB, Math.min(3, ss.getNumSheets()));
-    pb.setHiddenGridlines(true).setTabColor("#0079C2");
-    pb.getRange("A1").setValue("Partijen voor klachten").setFontSize(16).setFontWeight("bold").setFontColor("#0B3D5C");
-    pb.getRange("A2").setValue("Hier staan de partijen waar meldingen naartoe gaan. Vul de gele cellen van MVGM in. Reactietermijn = aantal werkdagen voordat een melding bij 'Opvolgen' verschijnt.")
-      .setFontSize(9).setFontStyle("italic").setFontColor("#6B7785");
-    const kop = ["Partij", "Organisatie", "Contactpersoon", "E-mail", "CC (optioneel)", "Telefoon", "Reactietermijn (werkdagen)", "Opmerking"];
-    pb.getRange(R, 1, 1, kop.length).setValues([kop]).setFontWeight("bold").setFontColor("#FFFFFF").setBackground("#0079C2");
-    pb.getRange(R + 1, 1, 2, kop.length).setValues([
-      ["DGV", "De Groot Vroomshoop", CONFIG.MELDINGEN.DGV_NAAM, CONFIG.MELDINGEN.DGV_EMAIL, "", "", 5, "Onderhoud en installaties woningen"],
-      MVGM_RIJ_
-    ]);
-    [70, 180, 170, 260, 200, 120, 170, 260].forEach((w, i) => pb.setColumnWidth(i + 1, w));
-    pb.setFrozenRows(R);
-  }
-
-  // 2. Keuzelijsten
-  const lb = blad_(CONFIG.TABBLADEN.LIJSTEN);
-  const lkop = lb.getRange(1, 1, 1, lb.getLastColumn()).getValues()[0].map(String);
-  const zetLijst = (naam, waarden) => {
-    let k = lkop.indexOf(naam);
-    if (k < 0) { k = lkop.length; lkop.push(naam); lb.getRange(1, k + 1).setValue(naam).setFontWeight("bold"); }
-    lb.getRange(2, k + 1, Math.max(lb.getMaxRows() - 1, 1), 1).clearContent();
-    lb.getRange(2, k + 1, waarden.length, 1).setValues(waarden.map(w => [w]));
-    return lb.getRange(2, k + 1, waarden.length, 1);
-  };
-  const statusBereik = zetLijst("Meldingstatus", STATUSSEN);
-  const partijBereik = zetLijst("Partij", Object.keys(partijen_()));
-
-  // 3. Kolommen in Meldingen
-  const mb = blad_(CONFIG.TABBLADEN.MELDINGEN);
-  let kop = koppen_(mb);
-  const hernoem = (oud, nieuw) => { const i = kop.indexOf(oud); if (i >= 0 && kop.indexOf(nieuw) < 0) { mb.getRange(R, i + 1).setValue(nieuw); kop = koppen_(mb); } };
-  hernoem("Doorgestuurd op", "Doorgezet op");
-  const voegToeNa = (na, nieuw) => {
-    if (kop.indexOf(nieuw) >= 0) return;
-    const i = kop.indexOf(na);
-    mb.insertColumnAfter(i + 1);
-    mb.getRange(R, i + 2).setValue(nieuw);
-    kop = koppen_(mb);
-  };
-  voegToeNa("Status", "Partij");
-  voegToeNa("Doorgezet op", "Opvolgen op");
-  voegToeNa("Opvolgen op", "Laatste reactie");
-  voegToeNa("Laatste reactie", "Herinneringen");
-  const kol = n => kop.indexOf(n) + 1;
-  const n = mb.getMaxRows() - R;
-  ["Doorgezet op", "Opvolgen op", "Afgehandeld op"].forEach(k => mb.getRange(R + 1, kol(k), n, 1).setNumberFormat("dd-mm-yyyy"));
-  mb.getRange(R + 1, kol("Laatste reactie"), n, 1).setNumberFormat("dd-mm-yyyy HH:mm");
-  mb.getRange(R + 1, kol("Herinneringen"), n, 1).setNumberFormat("0").setHorizontalAlignment("center");
-  [["Partij", 70], ["Opvolgen op", 95], ["Laatste reactie", 120], ["Herinneringen", 95]].forEach(([k, w]) => mb.setColumnWidth(kol(k), w));
-
-  // 4. Bestaande meldingen omzetten (alle eerdere meldingen gingen naar DGV)
-  const data = leesTabel_(CONFIG.TABBLADEN.MELDINGEN).filter(m => m["Melding ID"]);
-  const omzet = { "Doorgestuurd naar DGV": ST.DOORGEZET, "In behandeling": ST.UITVOERING };
-  data.forEach(m => {
-    const nieuw = omzet[m["Status"]] || m["Status"];
-    if (nieuw !== m["Status"]) mb.getRange(m._rij, kol("Status")).setValue(nieuw);
-    if (!m["Partij"] && nieuw && nieuw !== ST.NIEUW) mb.getRange(m._rij, kol("Partij")).setValue("DGV");
-    if (BIJ_PARTIJ.indexOf(nieuw) >= 0 && !m["Opvolgen op"]) {
-      const basis = m["Doorgezet op"] instanceof Date ? m["Doorgezet op"] : (m["Datum"] instanceof Date ? m["Datum"] : new Date());
-      mb.getRange(m._rij, kol("Opvolgen op")).setValue(werkdagenNa_(basis, 5));
-    }
-  });
-
-  // 5. Keuzelijsten en kleuren in Meldingen
-  mb.getRange(R + 1, kol("Status"), n, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInRange(statusBereik, true).setAllowInvalid(false).build());
-  mb.getRange(R + 1, kol("Partij"), n, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInRange(partijBereik, true).setAllowInvalid(true).build());
-  const statusKol = mb.getRange(R + 1, kol("Status"), n, 1);
-  const regels = mb.getConditionalFormatRules().filter(r => !r.getRanges().some(x => x.getColumn() === kol("Status") && x.getNumColumns() === 1));
-  STATUS_KLEUREN_.forEach(([s, bg]) => regels.push(SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo(s).setBackground(bg).setRanges([statusKol]).build()));
-  // Opvolgdatum verstreken = rood (de datum wordt leeggemaakt zodra een melding gereed of afgehandeld is)
-  const opv = mb.getRange(R + 1, kol("Opvolgen op"), n, 1);
-  regels.push(SpreadsheetApp.newConditionalFormatRule().whenDateBefore(SpreadsheetApp.RelativeDate.TOMORROW)
-    .setBackground("#F8D7D5").setFontColor("#9B1C1C").setBold(true).setRanges([opv]).build());
-  mb.setConditionalFormatRules(regels);
-  data.forEach(m => {
-    if ((m["Status"] === ST.AF || m["Status"] === ST.GEREED) && m["Opvolgen op"]) mb.getRange(m._rij, kol("Opvolgen op")).clearContent();
-  });
-}
-
 const STATUS_KLEUREN_ = [
   [ST.NIEUW, "#F8D7D5"], [ST.DOORGEZET, "#FCE8C3"], [ST.REACTIE, "#E8DEF8"],
   [ST.UITVOERING, "#D6EAF8"], [ST.GEREED, "#FFF2B3"], [ST.AF, "#DCEFD9"]
 ];
-
-const MVGM_TEL_ = "088 432 47 80 (optie 2 = reparaties, 24/7 voor spoed)";
-const MVGM_OPM_ = "Dagelijks beheer vanuit Amersfoort. Spoed: bellen 088 432 47 80 optie 2 (24/7); niet-urgent per mail zorgvastgoed@mvgm.nl. " +
-  "Sven Dröge, technisch manager: 088 432 40 99 / 06 23 74 41 81. Post: Postbus 442, 3800 AK Amersfoort. Bezoek: Van Asch van Wijckstraat 55 C (3e verd.), 3811 LP Amersfoort.";
-const MVGM_RIJ_ = ["MVGM", "MVGM Zorgvastgoed", "Sven Dröge", "zorgvastgoed@mvgm.nl", "s.droge@mvgm.nl", MVGM_TEL_, 5, MVGM_OPM_];
-
-/** Migratie 1.4.1: contactgegevens MVGM invullen waar ze nog leeg zijn. */
-function vulMvgmIn_() {
-  const blad = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(PARTIJEN_TAB);
-  if (!blad) return;
-  const rij = leesTabel_(PARTIJEN_TAB).find(r => String(r["Partij"]).trim() === "MVGM");
-  const kop = koppen_(blad);
-  if (!rij) { voegRijToe_(PARTIJEN_TAB, Object.fromEntries(kop.map((k, i) => [k, MVGM_RIJ_[i]]).filter(([k]) => k))); return; }
-  kop.forEach((k, i) => {
-    if (k && (rij[k] === "" || rij[k] === null || /nog invullen/i.test(String(rij[k])))) blad.getRange(rij._rij, i + 1).setValue(MVGM_RIJ_[i]).setBackground(null);
-  });
-}
-
-/** Migratie 1.5.14: MVGM-mail primair naar zorgvastgoed@mvgm.nl, Sven Dröge in cc. */
-function mvgmAlgemeenAdres_() {
-  const blad = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(PARTIJEN_TAB);
-  if (!blad) return;
-  const rij = leesTabel_(PARTIJEN_TAB).find(r => String(r["Partij"]).trim() === "MVGM");
-  if (!rij) { vulMvgmIn_(); return; }
-  if (String(rij["E-mail"]).trim().toLowerCase() === "s.droge@mvgm.nl" || !String(rij["E-mail"]).trim()) {
-    zetCel_(PARTIJEN_TAB, rij._rij, "E-mail", "zorgvastgoed@mvgm.nl");
-    const cc = String(rij["CC (optioneel)"] || "").split(/[;,]/).map(x => x.trim()).filter(String);
-    if (cc.map(x => x.toLowerCase()).indexOf("s.droge@mvgm.nl") < 0) cc.unshift("s.droge@mvgm.nl");
-    zetCel_(PARTIJEN_TAB, rij._rij, "CC (optioneel)", cc.join(", "));
-    logRegel_("Partijen", "", "", "", "MVGM: e-mail naar zorgvastgoed@mvgm.nl, cc s.droge@mvgm.nl");
-  }
-}
-
-/** Migratie 1.5.16: contactblad MVGM Zorgvastgoed verwerkt (Partijen + contacten in Gebouw). */
-function mvgmContactblad_() {
-  mvgmAlgemeenAdres_();
-  const rij = leesTabel_(PARTIJEN_TAB).find(r => String(r["Partij"]).trim() === "MVGM");
-  if (rij) {
-    zetCel_(PARTIJEN_TAB, rij._rij, "Telefoon", MVGM_TEL_);
-    zetCel_(PARTIJEN_TAB, rij._rij, "Opmerking", MVGM_OPM_);
-  }
-  // Contacten in tabblad Gebouw
-  const b = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Gebouw");
-  if (!b) return;
-  const w = b.getDataRange().getValues();
-  const kop = w.findIndex(r => String(r[0]).trim() === "Soort" && String(r[1]).trim() === "Naam");
-  if (kop < 0) return;
-  if (w.some(r => /MVGM/i.test(String(r[1])))) return;
-  let eind = kop + 1;
-  while (eind < w.length && String(w[eind][0]).trim()) eind++;
-  const nieuw = [
-    ["Beheerder", "MVGM Zorgvastgoed", "Dagelijks beheer namens Achmea; reparatieverzoeken (spoed: bellen optie 2, 24/7)", "Sven Dröge (technisch manager)", "088 432 47 80", "zorgvastgoed@mvgm.nl", "https://www.mvgm.nl"],
-    ["Beheerder", "MVGM – Debiteuren", "Huurbetaling, betalingsregeling, verhuurdersverklaring", "", "088 432 48 78", "debiteuren.wonen@mvgm.nl", ""],
-    ["Beheerder", "MVGM – Secretariaat Zorgvastgoed", "Contract- en administratieve vragen; contact met accountmanager", "", "088 432 47 80", "zorgvastgoed@mvgm.nl", ""]
-  ];
-  b.insertRowsBefore(eind + 1, nieuw.length);
-  b.getRange(eind + 1, 1, nieuw.length, 7).setValues(nieuw).setFontWeight("normal").setBackground(null);
-  logRegel_("Gebouw", "", "", "", "Contactblad MVGM Zorgvastgoed verwerkt (beheer, spoed 24/7, debiteuren, secretariaat)");
-}
 
 // ---------------------------------------------------------------- Bewoner informeren (sinds 1.9.0)
 
@@ -496,13 +350,14 @@ function bewonerAdres_(m) {
 }
 
 /** Mail aan een bewoner vanuit joure@ (direct of als concept). */
-function mailBewoner_(aan, onderwerp, tekst, versturen) {
+function mailBewoner_(aan, onderwerp, tekst, versturen, bijlagen) {
   const M = CONFIG.MELDINGEN;
   vereisVerzendenAlsJoure_();
   const html = '<div style="font-family:Arial,sans-serif;font-size:14px;color:#222;line-height:1.5">' +
     esc_(String(tekst)).replace(/\n/g, "<br>") + "</div>";
   const opties = { htmlBody: html, name: "Buurtwonen Joure", replyTo: antwoordAdressen_() };
   if (verzendwijzeJoure_() === "alias") opties.from = M.MAILBOX;
+  if (bijlagen && bijlagen.length) opties.attachments = bijlagen;
   if (versturen) GmailApp.sendEmail(aan, onderwerp, String(tekst), opties);
   else GmailApp.createDraft(aan, onderwerp, String(tekst), opties);
 }

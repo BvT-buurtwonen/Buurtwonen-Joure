@@ -6,6 +6,8 @@ Gegenereerd uit `apps-script/Versie.gs` (VERSIEGESCHIEDENIS).
 
 - Energie: knop 'Betalingen uit de bank' – plak de tabel met betalingen aan Vandebron (of kies een Rabobank-CSV); per betaling worden klantnummer, nota of eindafrekening, adres, notanummer en bedrag herkend
 - Adres 8501VW9 (gemeenschappelijke ruimte) en 8501VW10B (lift + entree) worden direct geboekt als servicekosten; betalingen voor een woningadres worden historie bij dat bouwnummer; al verwerkte notanummers worden overgeslagen
+- Energie: een ingelezen contract vastleggen als overeenkomst (knop '📑 Vastleggen als overeenkomst' bij Controleren; formulier wordt voorgevuld met leverancier, looptijd, EAN en pdf)
+- Energie: knop '🗑 Overige naar prullenbak' – alle documenten die nog op Te controleren staan gaan naar de prullenbak van Drive en uit de lijst
 
 ## 1.19.2 – 2026-12-04
 

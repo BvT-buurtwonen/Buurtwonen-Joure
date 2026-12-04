@@ -363,6 +363,25 @@ function dashboardEnergieBetalingen(rijen) {
     (r.dubbel ? ", " + r.dubbel + " al bekend (overgeslagen)" : "") + "." + (r.fouten.length ? " Niet gelukt: " + r.fouten.join("; ") : ""), gegevens: dashboardGegevens() };
 }
 
+/** Alle regels "Te controleren" (behalve de opgegeven ID's) naar de prullenbak: pdf in Drive naar de prullenbak, regel weg. */
+function dashboardEnergieOpruimen(behouden) {
+  vereisBeheerder_();
+  const lock = LockService.getDocumentLock(); lock.waitLock(20000);
+  let n = 0;
+  try {
+    const houd = behouden || [];
+    const weg = leesTabel_(ENERGIE.TAB).filter(x => x["ID"] && x["Status"] === "Te controleren" && houd.indexOf(x["ID"]) < 0)
+      .sort((a, b) => b._rij - a._rij);                                     // van onder naar boven verwijderen
+    weg.forEach(x => {
+      const id = (String(x["Document"] || "").match(/\/d\/([\w-]+)/) || String(x["Document"] || "").match(/id=([\w-]+)/) || [])[1];
+      if (id) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { /* al weg */ } }
+      blad_(ENERGIE.TAB).deleteRow(x._rij); n++;
+    });
+    if (n) logRegel_("Energie", "", "", "", n + " niet-relevante document(en) van Vandebron naar de prullenbak: " + weg.map(x => x["ID"]).join(", "));
+  } finally { lock.releaseLock(); }
+  return { tekst: n + " document(en) naar de prullenbak (Drive bewaart ze nog 30 dagen).", gegevens: dashboardGegevens() };
+}
+
 function energieGegevens_() {
   if (!SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ENERGIE.TAB)) return { regels: [], soorten: ENERGIE.SOORTEN, algemeen: ENERGIE.ADRES_ALGEMEEN };
   return { regels: leesTabel_(ENERGIE.TAB).filter(r => r["ID"]).map(r => { delete r["Bron"]; return r; }), soorten: ENERGIE.SOORTEN, algemeen: ENERGIE.ADRES_ALGEMEEN };

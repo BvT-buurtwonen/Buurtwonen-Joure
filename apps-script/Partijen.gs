@@ -249,11 +249,13 @@ function koppelAntwoorden_(volledig) {
   const mailbox = CONFIG.MELDINGEN.MAILBOX.toLowerCase();
   const domein = mailbox.split("@")[1];
   const props = PropertiesService.getDocumentProperties();
+  const kaart = samengevoegd_();
   const start0 = Date.now();
   const threads = GmailApp.search("subject:KLM " + gmailVanaf_("gmailStandReacties", 120, volledig), 0, 150);
   let aantal = 0;
   threads.forEach(t => {
-    const id = (String(t.getFirstMessageSubject()).match(/KLM-\d{4}-\d{3,}/) || [])[0];
+    // reactie op een samengevoegde (dubbele) melding → bij de hoofdmelding
+    const id = hoofdMelding_((String(t.getFirstMessageSubject()).match(/KLM-\d{4}-\d{3,}/) || [])[0] || "", kaart);
     const m = id && open[id];
     if (!m) return;
     const sleutel = "mail_" + id;

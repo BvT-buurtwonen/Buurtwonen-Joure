@@ -374,14 +374,17 @@ function openMelding(id) {
   const m = D.meldingen.find(x => x['Melding ID'] === id); if (!m) return;
   $('#paneel').classList.remove('open');
   const p = D.W[m['Woning']], c = p && p.contract, h = c ? persoon(c['Hoofdhuurder ID']) : null;
-  const log = D.log.filter(l => l['Melding ID'] === id).reverse();
+  const sv = D.samengevoegd || {}, deel = Object.keys(sv).filter(k => sv[k] === id);
+  const log = D.log.filter(l => l['Melding ID'] === id || deel.indexOf(l['Melding ID']) >= 0).reverse();
   const partijen = (D.partijen || []);
   const pp = partijen.find(x => x.code === m['Partij']);
   const kop3 = t => `<h3 style="font-size:12px;color:var(--grijs);text-transform:uppercase;margin:14px 0 6px">${t}</h3>`;
   openVenster(`
     <div class="kop"><h2>${esc(m['Titel'] || m['Categorie'])}</h2>${m['Partij'] ? `<span class="badge b-partij">${esc(m['Partij'])}</span>` : ''}${m.opvolgenNu ? '<span class="badge b-laat">Opvolgen</span>' : ''}${badge(m['Prioriteit'] === 'Spoed' ? 'Spoed' : '')}${badge(m['Status'])}<button class="knop grijs klein" style="margin-left:auto" onclick="sluitAlles()">✕</button></div>
     <div class="inh">
-      <dl class="dl"><dt>Melding</dt><dd>${esc(m['Melding ID'])} · gemeld ${dat(m['Datum'])} · ${dagenSinds(m['Datum'])} dagen${m['Afgehandeld op'] ? ' · afgehandeld ' + dat(m['Afgehandeld op']) : ''}</dd>
+      <dl class="dl"><dt>Melding</dt><dd>${esc(m['Melding ID'])} · gemeld ${dat(m['Datum'])} · ${dagenSinds(m['Datum'])} dagen${m['Afgehandeld op'] ? ' · afgehandeld ' + dat(m['Afgehandeld op']) : ''}
+        ${sv[id] ? `<br><b>Samengevoegd met <a href="#" onclick="openMelding('${esc(sv[id])}');return false">${esc(sv[id])}</a></b>` : ''}${deel.length ? '<br><span class="dim">Samengevoegd: ' + deel.map(esc).join(', ') + '</span>' : ''}
+        ${!sv[id] ? `<br><button class="knop grijs klein" style="margin-top:4px" onclick="samenvoegVenster('${esc(id)}')">⇄ Dubbele melding(en) hierin samenvoegen</button>` : ''}</dd>
         <dt>Woning</dt><dd><a href="#" onclick="openWoning(${esc(m['Woning'])});$('#venster').style.display='none';return false">Ulohôf ${esc(m['Woning'])}</a> · ${esc(m['Melder'])}</dd>
         ${h ? `<dt>Contact bewoner</dt><dd>${tel(h['Telefoon'])} ${mail(h['E-mail'])} ${h['Contactpersoon / opmerking'] ? '<span class="dim">· ' + esc(h['Contactpersoon / opmerking']) + '</span>' : ''}</dd>` : ''}
         <dt>Partij</dt><dd>${m['Partij'] ? `${esc(m['Partij'])}${pp && pp.email ? ' · ' + mail(pp.email) : ''}${pp && pp.telefoon ? ' · ' + tel(pp.telefoon) : ''}` : '<span class="badge b-Doorgezet">nog niet doorgezet</span>'}</dd>
@@ -514,6 +517,27 @@ async function geenMelding(id, wijze) {
   laden(true, 'Verwijderen…');
   try { const r = await server('dashboardGeenMelding', id, wijze); D = r.gegevens; verwerk(); sluitAlles(); toast(r.tekst); }
   catch (e) { toast(e.message, true); } finally { laden(false); }
+}
+/** Dubbele meldingen samenvoegen in deze (hoofd)melding. Meldingen van dezelfde woning staan bovenaan. */
+function samenvoegVenster(id) {
+  const m = D.meldingen.find(x => x['Melding ID'] === id); if (!m) return;
+  const sv = D.samengevoegd || {};
+  const kand = D.meldingen.filter(x => x['Melding ID'] !== id && !sv[x['Melding ID']])
+    .sort((a, b) => (String(b['Woning']) === String(m['Woning'])) - (String(a['Woning']) === String(m['Woning'])) || String(b['Melding ID']).localeCompare(String(a['Melding ID'])));
+  openVenster(`<div class="kop"><h2>Samenvoegen in ${esc(id)}</h2><button class="knop grijs klein" style="margin-left:auto" onclick="sluitAlles()">✕</button></div>
+    <div class="inh"><div class="inc-uitleg"><b>${esc(id)}</b> · Ulohôf ${esc(m['Woning'])} · ${esc(m['Titel'])} blijft de melding. Vink de dubbele aan: hun notities, omschrijving en foto's gaan mee,
+      ze krijgen status Afgehandeld ("samengevoegd"), en reacties op hun KLM-nummer komen voortaan bij ${esc(id)}.</div>
+      <ul class="lijst">${kand.map(x => `<li><label style="display:flex;gap:10px;align-items:flex-start;width:100%;cursor:pointer"><input type="checkbox" class="svSel" value="${esc(x['Melding ID'])}" style="width:auto;margin-top:3px">
+        <span class="tx"><b>${esc(x['Melding ID'])} · Ulohôf ${esc(x['Woning'])} · ${esc(x['Titel'])}</b><small>${dat(x['Datum'])} · ${esc(x['Status'])}${x['Partij'] ? ' · ' + esc(x['Partij']) : ''} · ${esc(String(x['Omschrijving'] || '').slice(0, 120))}</small></span></label></li>`).join('')}</ul></div>
+    <div class="voet"><button class="knop grijs" onclick="openMelding('${esc(id)}')">Terug</button><button class="knop" id="svOpslaan" onclick="samenvoegen('${esc(id)}')">Samenvoegen</button></div>`);
+}
+async function samenvoegen(id) {
+  const ids = [...document.querySelectorAll('.svSel:checked')].map(c => c.value);
+  if (!ids.length) { toast('Vink minstens één dubbele melding aan', true); return; }
+  if (!confirm(ids.join(', ') + ' samenvoegen in ' + id + '? De dubbele worden afgesloten.')) return;
+  $('#svOpslaan').disabled = true; laden(true, 'Samenvoegen…');
+  try { const r = await server('dashboardMeldingenSamenvoegen', id, ids); D = r.gegevens; verwerk(); toast(r.tekst); openMelding(id); }
+  catch (e) { toast(e.message, true); $('#svOpslaan').disabled = false; } finally { laden(false); }
 }
 async function bewaarMelding(id) {
   const sc = socInvoer();
@@ -1430,7 +1454,8 @@ function vulKlacht(el) {
 /* Bestaande melding bijwerken vanuit Post (sinds 1.22.2): KLM-nummer uit onderwerp/tekst, status voorstellen uit de tekst. */
 function postMelding(p) {
   const nrs = ((p['Onderwerp'] || '') + ' ' + String(p['Tekst'] || '')).match(/KLM-\d{4}-\d{3}/g) || [];
-  return nrs.map(n => D.meldingen.find(m => m['Melding ID'] === n)).find(Boolean) || null;
+  const sv = D.samengevoegd || {}, hoofd = n => { for (let i = 0; i < 10 && sv[n]; i++) n = sv[n]; return n; };
+  return nrs.map(n => D.meldingen.find(m => m['Melding ID'] === hoofd(n))).find(Boolean) || null;
 }
 function meldingBlokPost(p) {
   const m = postMelding(p), t = String(p['Tekst'] || '');

@@ -131,6 +131,9 @@ function haalPostUitGmail_(volledig) {
           if (!berichten.length) { stand[thread.getId()] = thread.getLastMessageDate().getTime(); return; }
         }
         stand[thread.getId()] = thread.getLastMessageDate().getTime();
+        // eigen mail over een melding (bericht aan bewoner of partij, via joure@ terug in de inbox): geen post
+        if (!vorig && /^\s*(re:\s*)*(uw melding|\[melding) KLM-/i.test(berichten[0].getSubject() || "") &&
+            berichten.every(b => /@buurtwonen\.nl$/i.test(echteAfzender_(b).adres || ""))) { thread.moveToArchive(); return; }
         const eerste = berichten[0], laatste = berichten[berichten.length - 1];
         const onderwerp = eerste.getSubject() || "(geen onderwerp)";
         const ruw = laatste.getPlainBody() || "";

@@ -3,10 +3,16 @@
  * Bij elke nieuwe versie: VERSIE ophogen, regel bovenaan VERSIEGESCHIEDENIS,
  * en zo nodig een migratie (eenmalige aanpassing van tabbladen) toevoegen.
  */
-const VERSIE = "1.22.0";
+const VERSIE = "1.22.1";
 
 // Alleen de laatste vijf versies; de volledige geschiedenis staat in CHANGELOG.md.
 const VERSIEGESCHIEDENIS = [
+  {
+    versie: "1.22.1", datum: "2026-12-08",
+    wijzigingen: [
+      "Post: een nieuw bericht in een mailgesprek dat al in Post stond en is afgehandeld (bijv. een reactie van DGV of Huisman), komt nu als nieuw bericht 'Vervolg: …' binnen; eerder werd de hele draad overgeslagen. Eigen antwoorden (@buurtwonen.nl) tellen niet mee"
+    ]
+  },
   {
     versie: "1.22.0", datum: "2026-12-04",
     wijzigingen: [
@@ -36,14 +42,6 @@ const VERSIEGESCHIEDENIS = [
       "Adres 8501VW9 (gemeenschappelijke ruimte) en 8501VW10B (lift + entree) worden direct geboekt als servicekosten; betalingen voor een woningadres worden historie bij dat bouwnummer; al verwerkte notanummers worden overgeslagen",
       "Energie: een ingelezen contract vastleggen als overeenkomst (knop '📑 Vastleggen als overeenkomst' bij Controleren; formulier wordt voorgevuld met leverancier, looptijd, EAN en pdf)",
       "Energie: knop '🗑 Overige naar prullenbak' – alle documenten die nog op Te controleren staan gaan naar de prullenbak van Drive en uit de lijst"
-    ]
-  },
-  {
-    versie: "1.19.2", datum: "2026-12-04",
-    wijzigingen: [
-      "Woningpaneel: onder 'Energie' staan nu ook de energiedocumenten uit de woningmap (bijv. 'eindafrekening energie'), naast de ingelezen Vandebron-rekeningen",
-      "Woningen: de toelichtingsregel onder de tabel (\"Bron: 001_Joure_Woninggegevens…\") verschijnt niet meer als woningkaart",
-      "Energie: standaardbijlagen bij een Vandebron-contract (zoals 'Bijlage A – Leveringsvoorwaarden') worden niet meer als rekening ingelezen; de knop 'Alles behalve nr. 9 vastleggen' zet de al ingelezen exemplaren op Genegeerd"
     ]
   }
 ];

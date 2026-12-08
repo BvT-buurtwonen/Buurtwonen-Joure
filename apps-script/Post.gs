@@ -41,6 +41,17 @@ function postMigratie_() {
   b.hideColumns(9);
 }
 
+/** Per Gmail-draad het tijdstip van het laatst bekeken bericht (voor vervolgberichten in afgehandelde draden). */
+function postDraadStand_() {
+  try { return JSON.parse(PropertiesService.getDocumentProperties().getProperty("postDraadStand") || "{}"); } catch (e) { return {}; }
+}
+function postDraadStandBewaren_(stand) {
+  // alleen de laatste 400 draden bewaren (eigenschappen zijn beperkt in grootte)
+  const sleutels = Object.keys(stand).sort((a, b) => stand[b] - stand[a]).slice(0, 400), kort = {};
+  sleutels.forEach(k => kort[k] = stand[k]);
+  PropertiesService.getDocumentProperties().setProperty("postDraadStand", JSON.stringify(kort));
+}
+
 function volgendPostId_() {
   const jaar = datumTekst_(new Date(), "yyyy");
   const props = PropertiesService.getDocumentProperties();
@@ -70,9 +81,19 @@ function haalPostUitGmail_(volledig) {
   try {
     postMigratie_();
     const label = gmailLabel_(M.LABEL);
-    const bekend = {};
-    leesTabel_(POST.TAB).forEach(p => { if (p["Gmail-draad"]) bekend[p["Gmail-draad"]] = 1; });
+    // Draden die al in Post staan: een nieuw bericht van buiten in een afgehandelde draad wordt een nieuw bericht ("vervolg").
+    // Draden van meldingen blijven over (reacties lopen via het KLM-nummer).
+    const bekend = {}, draad = {}, stand = postDraadStand_();
     leesTabel_(CONFIG.TABBLADEN.MELDINGEN).forEach(m => { if (m["Gmail-draad"]) bekend[m["Gmail-draad"]] = 1; });
+    leesTabel_(POST.TAB).forEach(p => {
+      const id = p["Gmail-draad"]; if (!id || bekend[id]) return;
+      // laatst bekeken bericht; voor draden van vóór 1.22.1 (nog geen stand) het moment van afhandelen
+      const ontv = p["Ontvangen"] instanceof Date ? p["Ontvangen"].getTime() : 0;
+      const t = stand[id] ? Math.max(stand[id], ontv) : Math.max(ontv, p["Behandeld op"] instanceof Date ? p["Behandeld op"].getTime() : 0);
+      const d = draad[id] || (draad[id] = { open: false, stand: 0, woning: "", postId: "" });
+      d.open = d.open || p["Status"] === POST.OPEN; d.stand = Math.max(d.stand, t);
+      if (p["Woning"]) d.woning = p["Woning"]; d.postId = p["Post ID"];
+    });
 
     const start0 = Date.now();
     const zoekLabel = "label:" + labelZoekvorm_(label.getName()) +
@@ -80,7 +101,12 @@ function haalPostUitGmail_(volledig) {
     const threads = [];
     for (let start = 0; start < 1000 && threads.length < 20; start += 100) {
       const pagina = GmailApp.search(zoekLabel, start, 100);
-      pagina.forEach(t => { if (!bekend[t.getId()] && threads.length < 20) threads.push(t); });
+      pagina.forEach(t => {
+        const d = draad[t.getId()];
+        if (bekend[t.getId()] || threads.length >= 20) return;
+        if (d && (d.open || t.getLastMessageDate().getTime() <= d.stand)) return;   // niets nieuws (of nog open in Post)
+        threads.push(t);
+      });
       if (pagina.length < 100) break;
     }
     // stand alleen opschuiven als alles meegenomen is (max. 20 per keer)
@@ -90,14 +116,27 @@ function haalPostUitGmail_(volledig) {
 
     threads.forEach(thread => {
       try {
-        const berichten = thread.getMessages();
+        const vorig = draad[thread.getId()];
+        let berichten = thread.getMessages();
+        if (vorig) {
+          // vervolg: alleen de nieuwe berichten van buiten (eigen antwoorden tellen niet)
+          const ik = String(uitvoerder_() || "").toLowerCase();
+          // echte afzender (mail "X via Joure Buurtwonen" komt van joure@, maar is van X)
+          berichten = berichten.filter(b => {
+            if (b.getDate().getTime() <= vorig.stand) return false;
+            const a = (echteAfzender_(b).adres || "").toLowerCase();
+            return a && !/@buurtwonen\.nl$/.test(a) && a !== ik;
+          });
+          if (!berichten.length) { stand[thread.getId()] = thread.getLastMessageDate().getTime(); return; }
+        }
+        stand[thread.getId()] = thread.getLastMessageDate().getTime();
         const eerste = berichten[0], laatste = berichten[berichten.length - 1];
         const onderwerp = eerste.getSubject() || "(geen onderwerp)";
         const ruw = laatste.getPlainBody() || "";
         const isFwd = isDoorgestuurd_(onderwerp, ruw);
         const afzender = bepaalAfzender_(laatste, ruw, isFwd);
         const tekst = haalKlachtTekst_(ruw, isFwd);
-        let woning = detecteerWoning_(thread, onderwerp, tekst + "\n" + ruw);
+        let woning = detecteerWoning_(thread, onderwerp, tekst + "\n" + ruw) || (vorig && vorig.woning) || "";
         if (!woning && index.opEmail[afzender.email.toLowerCase()]) woning = index.opEmail[afzender.email.toLowerCase()].woning;
 
         const id = volgendPostId_();
@@ -105,7 +144,8 @@ function haalPostUitGmail_(volledig) {
         const map = fotos.length ? bewaarFotos_(id, woning, fotos) : null;
         voegRijToe_(POST.TAB, {
           "Post ID": id, "Ontvangen": eerste.getDate(), "Van": afzender.naam || afzender.email, "E-mail": afzender.email,
-          "Onderwerp": onderwerp.replace(/^\s*((fwd?|doorst|re)\s*:\s*)+/i, "").trim(), "Tekst": tekst.slice(0, 5000),
+          "Onderwerp": (vorig ? "Vervolg: " : "") + onderwerp.replace(/^\s*((fwd?|doorst|re)\s*:\s*)+/i, "").trim(),
+          "Tekst": ((vorig ? "[Nieuw bericht in de draad van " + vorig.postId + "]\n" : "") + tekst).slice(0, 5000),
           "Woning": woning ? Number(woning) : "", "Bijlagen": map ? map.getUrl() : "", "Gmail-draad": thread.getId(),
           "Status": POST.OPEN
         });
@@ -118,6 +158,7 @@ function haalPostUitGmail_(volledig) {
         logRegel_("Fout", "", "", "", "Post niet opgehaald (" + thread.getFirstMessageSubject() + "): " + e.message);
       }
     });
+    postDraadStandBewaren_(stand);
     return resultaat;
   } finally {
     lock.releaseLock();

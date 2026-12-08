@@ -2,6 +2,11 @@
 
 Gegenereerd uit `apps-script/Versie.gs` (VERSIEGESCHIEDENIS).
 
+## 1.23.0 – 2026-12-08
+
+- Meldingen samenvoegen: in een melding de knop '⇄ Dubbele melding(en) hierin samenvoegen' – notities, omschrijving en foto's gaan mee, de dubbele worden afgesloten met 'Samengevoegd met …', de tijdlijn toont alles samen
+- Reacties van DGV/MVGM op het KLM-nummer van een samengevoegde melding, en berichten in Post die dat nummer noemen, komen voortaan bij de hoofdmelding
+
 ## 1.22.2 – 2026-12-08
 
 - Post: nieuwe afhandeling '🛠️ Bestaande melding bijwerken' – status (bijv. Afgehandeld) en notitie in de tijdlijn van een lopende melding; automatisch aangevinkt als het bericht een KLM-nummer noemt, met 'Afgehandeld' voorgesteld als de partij schrijft dat het is opgelost

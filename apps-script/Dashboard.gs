@@ -122,7 +122,7 @@ function bouwDashboardGegevens_() {
     gebruiker: Session.getActiveUser().getEmail() || "",
     uitvoerder: uitvoerder_(), verzendtAlsJoure: !!verzendwijzeJoure_(),
     sheetUrl: SpreadsheetApp.getActiveSpreadsheet().getUrl(),
-    woningen: woningen, huurders: huurders, contracten: contracten, meldingen: meldingen, log: log,
+    woningen: woningen, huurders: huurders, contracten: contracten, meldingen: meldingen, log: log, samengevoegd: samengevoegd_(),
     betalingen: leesBetalingen_(), financieel: leesFinancieel_(),
     partijen: Object.values(partijen_()),
     documenten: leesDocumentenVoorDashboard_(),

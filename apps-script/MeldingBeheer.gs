@@ -244,3 +244,56 @@ function vernieuwMeldingenoverzicht_() {
   b.setFrozenRows(5);
   return b;
 }
+
+// ---------------------------------------------------------------- Meldingen samenvoegen (sinds 1.23.0)
+
+/** {dubbel-ID: hoofd-ID} van samengevoegde meldingen. */
+function samengevoegd_() {
+  try { return JSON.parse(PropertiesService.getDocumentProperties().getProperty("samengevoegd") || "{}"); } catch (e) { return {}; }
+}
+/** Hoofdmelding voor een ID (volgt samenvoegingen, ook in ketens). */
+function hoofdMelding_(id, kaart) {
+  kaart = kaart || samengevoegd_();
+  for (let i = 0; i < 10 && kaart[id]; i++) id = kaart[id];
+  return id;
+}
+
+/**
+ * Voegt dubbele meldingen samen in de hoofdmelding: notities en foto's gaan mee, de dubbele krijgen status Afgehandeld
+ * met "Samengevoegd met …". Reacties op het KLM-nummer van een dubbele komen voortaan bij de hoofdmelding.
+ */
+function dashboardMeldingenSamenvoegen(hoofdId, dubbelIds) {
+  vereisBeheerder_();
+  const lock = LockService.getDocumentLock(); lock.waitLock(20000);
+  const naam = CONFIG.TABBLADEN.MELDINGEN, kaart = samengevoegd_();
+  try {
+    const alle = leesTabel_(naam), hoofd = alle.find(m => m["Melding ID"] === hoofdId);
+    if (!hoofd) throw new Error("Melding " + hoofdId + " niet gevonden.");
+    const dubbel = (dubbelIds || []).filter(id => id !== hoofdId).map(id => {
+      const m = alle.find(x => x["Melding ID"] === id); if (!m) throw new Error("Melding " + id + " niet gevonden."); return m;
+    });
+    if (!dubbel.length) throw new Error("Kies minstens één melding om samen te voegen.");
+    dubbel.forEach(d => {
+      const regels = ["Samengevoegd: " + d["Melding ID"] + " (" + d["Titel"] + ", gemeld " + datumTekst_(d["Datum"] instanceof Date ? d["Datum"] : new Date(), "dd-MM-yyyy") + ")"];
+      if (String(d["Omschrijving"] || "").trim() && d["Omschrijving"] !== hoofd["Omschrijving"]) regels.push("Omschrijving " + d["Melding ID"] + ": " + String(d["Omschrijving"]).trim());
+      if (String(d["Afhandeling & notities"] || "").trim()) regels.push("Notities " + d["Melding ID"] + ":\n" + String(d["Afhandeling & notities"]).trim());
+      if (d["Foto's"]) {
+        if (!hoofd["Foto's"]) { zetCel_(naam, hoofd._rij, "Foto's", d["Foto's"]); hoofd["Foto's"] = d["Foto's"]; }
+        else if (d["Foto's"] !== hoofd["Foto's"]) regels.push("Foto's " + d["Melding ID"] + ": " + d["Foto's"]);
+      }
+      voegNotitieToe_(hoofd._rij, hoofd, regels.join("\n"));
+      voegNotitieToe_(d._rij, d, "Samengevoegd met " + hoofdId + " – verder bij die melding");
+      zetCel_(naam, d._rij, "Status", ST.AF);
+      if (!d["Afgehandeld op"]) zetCel_(naam, d._rij, "Afgehandeld op", vandaag_());
+      zetCel_(naam, d._rij, "Opvolgen op", "");
+      kaart[d["Melding ID"]] = hoofdId;
+      Object.keys(kaart).forEach(k => { if (kaart[k] === d["Melding ID"]) kaart[k] = hoofdId; });   // eerdere samenvoegingen meenemen
+      logRegel_("Melding", hoofd["Woning"], "", hoofdId, d["Melding ID"] + " samengevoegd met deze melding");
+      logRegel_("Melding", d["Woning"], "", d["Melding ID"], "Samengevoegd met " + hoofdId);
+    });
+    PropertiesService.getDocumentProperties().setProperty("samengevoegd", JSON.stringify(kaart));
+    sorteerMeldingen_();
+  } finally { lock.releaseLock(); }
+  vernieuwOverzichtVeilig_();
+  return { tekst: dubbelIds.length + " melding(en) samengevoegd met " + hoofdId, gegevens: dashboardGegevens() };
+}

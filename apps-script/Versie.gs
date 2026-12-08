@@ -3,10 +3,17 @@
  * Bij elke nieuwe versie: VERSIE ophogen, regel bovenaan VERSIEGESCHIEDENIS,
  * en zo nodig een migratie (eenmalige aanpassing van tabbladen) toevoegen.
  */
-const VERSIE = "1.22.2";
+const VERSIE = "1.23.0";
 
 // Alleen de laatste vijf versies; de volledige geschiedenis staat in CHANGELOG.md.
 const VERSIEGESCHIEDENIS = [
+  {
+    versie: "1.23.0", datum: "2026-12-08",
+    wijzigingen: [
+      "Meldingen samenvoegen: in een melding de knop '⇄ Dubbele melding(en) hierin samenvoegen' – notities, omschrijving en foto's gaan mee, de dubbele worden afgesloten met 'Samengevoegd met …', de tijdlijn toont alles samen",
+      "Reacties van DGV/MVGM op het KLM-nummer van een samengevoegde melding, en berichten in Post die dat nummer noemen, komen voortaan bij de hoofdmelding"
+    ]
+  },
   {
     versie: "1.22.2", datum: "2026-12-08",
     wijzigingen: [
@@ -32,14 +39,6 @@ const VERSIEGESCHIEDENIS = [
     versie: "1.21.1", datum: "2026-12-04",
     wijzigingen: [
       "Post: berichten aanvinken (of 'alles') en in één keer op 'Geen actie' zetten"
-    ]
-  },
-  {
-    versie: "1.21.0", datum: "2026-12-04",
-    wijzigingen: [
-      "Opgeschoond na de eenmalige verwerking van de Vandebron-historie: knoppen 'Alles behalve nr. 9 vastleggen', '🗑 Overige naar prullenbak', 'Vastleggen als overeenkomst' en de filter 'Per woning' verwijderd, met de bijbehorende code (adres- en contractherkenning)",
-      "Vandebron-facturen ophalen haalt alleen nog nieuwe mail op (vanaf de laatst ingelezen rekening); EAN van nr. 9 → gemeenschappelijke ruimte, andere EAN → lift + entree, EAN van een woning → zelf kiezen",
-      "De historie per woning blijft bewaard in het tabblad Energie en het woningpaneel"
     ]
   }
 ];

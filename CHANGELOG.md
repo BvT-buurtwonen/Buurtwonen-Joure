@@ -2,6 +2,10 @@
 
 Gegenereerd uit `apps-script/Versie.gs` (VERSIEGESCHIEDENIS).
 
+## 1.22.1 – 2026-12-08
+
+- Post: een nieuw bericht in een mailgesprek dat al in Post stond en is afgehandeld (bijv. een reactie van DGV of Huisman), komt nu als nieuw bericht 'Vervolg: …' binnen; eerder werd de hele draad overgeslagen. Eigen antwoorden (@buurtwonen.nl) tellen niet mee
+
 ## 1.22.0 – 2026-12-04
 
 - Nieuw tabblad Servicekosten (onder Meer op de telefoon): kosten per kostenpost, geboekte facturen, afrekening per jaar en energierekeningen; Overeenkomsten toont alleen nog de overeenkomsten

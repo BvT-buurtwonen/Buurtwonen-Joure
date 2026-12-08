@@ -82,11 +82,11 @@ function haalPostUitGmail_(volledig) {
     postMigratie_();
     const label = gmailLabel_(M.LABEL);
     // Draden die al in Post staan: een nieuw bericht van buiten in een afgehandelde draad wordt een nieuw bericht ("vervolg").
-    // Draden van meldingen blijven over (reacties lopen via het KLM-nummer).
-    const bekend = {}, draad = {}, stand = postDraadStand_();
-    leesTabel_(CONFIG.TABBLADEN.MELDINGEN).forEach(m => { if (m["Gmail-draad"]) bekend[m["Gmail-draad"]] = 1; });
+    // Draden van meldingen: alleen als de draad ook in Post staat (dan is bekend wat er al gezien is); vervolg verwijst naar de melding.
+    const bekend = {}, draad = {}, stand = postDraadStand_(), melding = {};
+    leesTabel_(CONFIG.TABBLADEN.MELDINGEN).forEach(m => { if (m["Gmail-draad"]) melding[m["Gmail-draad"]] = m["Melding ID"]; });
     leesTabel_(POST.TAB).forEach(p => {
-      const id = p["Gmail-draad"]; if (!id || bekend[id]) return;
+      const id = p["Gmail-draad"]; if (!id) return;
       // laatst bekeken bericht; voor draden van vóór 1.22.1 (nog geen stand) het moment van afhandelen
       const ontv = p["Ontvangen"] instanceof Date ? p["Ontvangen"].getTime() : 0;
       const t = stand[id] ? Math.max(stand[id], ontv) : Math.max(ontv, p["Behandeld op"] instanceof Date ? p["Behandeld op"].getTime() : 0);
@@ -94,6 +94,7 @@ function haalPostUitGmail_(volledig) {
       d.open = d.open || p["Status"] === POST.OPEN; d.stand = Math.max(d.stand, t);
       if (p["Woning"]) d.woning = p["Woning"]; d.postId = p["Post ID"];
     });
+    Object.keys(melding).forEach(id => { if (!draad[id]) bekend[id] = 1; });   // oude meldingdraden zonder Post: overslaan
 
     const start0 = Date.now();
     const zoekLabel = "label:" + labelZoekvorm_(label.getName()) +
@@ -145,7 +146,7 @@ function haalPostUitGmail_(volledig) {
         voegRijToe_(POST.TAB, {
           "Post ID": id, "Ontvangen": eerste.getDate(), "Van": afzender.naam || afzender.email, "E-mail": afzender.email,
           "Onderwerp": (vorig ? "Vervolg: " : "") + onderwerp.replace(/^\s*((fwd?|doorst|re)\s*:\s*)+/i, "").trim(),
-          "Tekst": ((vorig ? "[Nieuw bericht in de draad van " + vorig.postId + "]\n" : "") + tekst).slice(0, 5000),
+          "Tekst": ((vorig ? "[Nieuw bericht in de draad van " + vorig.postId + (melding[thread.getId()] ? ", hoort bij melding " + melding[thread.getId()] : "") + "]\n" : "") + tekst).slice(0, 5000),
           "Woning": woning ? Number(woning) : "", "Bijlagen": map ? map.getUrl() : "", "Gmail-draad": thread.getId(),
           "Status": POST.OPEN
         });
@@ -182,6 +183,7 @@ function postGegevens_() {
  *   sociaal:  {soort, onderwerp, opvolgenOp, omschrijving, mailOnderwerp, mailTekst, mailModus} | null,
  *   algemeen: {notitie, mailOnderwerp, mailTekst, mailModus} | null,
  *   offerte:  {leverancier, omschrijving, kostenpost, frequentie, bedrag, keren, verdeelsleutel, contactpersoon, telefoon, email, notitie} | null,
+ *   melding:  {id, status, notitie} | null   – bestaande melding bijwerken (bijv. DGV meldt dat het is afgehandeld),
  *   geenActie: bool, mailWeg: bool }
  */
 function dashboardPostAfhandelen(f) {
@@ -196,7 +198,8 @@ function dashboardPostAfhandelen(f) {
     const sociaal = f.sociaal && String(f.sociaal.omschrijving || "").trim() ? f.sociaal : null;
     const algemeen = f.algemeen && (String(f.algemeen.notitie || "").trim() || String(f.algemeen.mailTekst || "").trim()) ? f.algemeen : null;
     const offerte = f.offerte && String(f.offerte.leverancier || "").trim() ? f.offerte : null;
-    if (!f.geenActie && !klachten.length && !sociaal && !algemeen && !offerte) throw new Error("Kies minstens één afhandeling (klacht, sociaal, algemeen, offerte) of 'Geen actie'.");
+    const bestaand = f.melding && f.melding.id ? f.melding : null;
+    if (!f.geenActie && !klachten.length && !sociaal && !algemeen && !offerte && !bestaand) throw new Error("Kies minstens één afhandeling (melding bijwerken, klacht, sociaal, algemeen, offerte) of 'Geen actie'.");
     const woning = String(f.woning || p["Woning"] || "").trim();
     if ((klachten.length || sociaal) && !woning) throw new Error("Kies eerst de woning; klachten en het sociaal dossier zijn per woning.");
     if (woning && String(woning) !== String(p["Woning"])) zetCel_(POST.TAB, p._rij, "Woning", Number(woning) || woning);
@@ -230,6 +233,14 @@ function dashboardPostAfhandelen(f) {
         logRegel_("Notitie", woning, "", "", p["Post ID"] + " " + p["Onderwerp"] + (notitie ? ": " + notitie : "") + (gemaild ? " (" + gemaild + ")" : ""));
         uit.push("algemeen" + (gemaild ? ", " + gemaild : ", genoteerd"));
       } catch (e) { fouten.push("algemeen: " + e.message); }
+    }
+    // 3a. Bestaande melding bijwerken (status + notitie in de tijdlijn)
+    if (bestaand) {
+      try {
+        meldingBijwerken_({ id: bestaand.id, status: bestaand.status || undefined,
+          notitie: [String(bestaand.notitie || "").trim(), "(bericht " + p["Post ID"] + " van " + (p["Van"] || p["E-mail"]) + ")"].filter(String).join(" ") });
+        uit.push("melding " + bestaand.id + (bestaand.status ? " → " + bestaand.status : " bijgewerkt"));
+      } catch (e) { fouten.push("melding " + bestaand.id + ": " + e.message); }
     }
     // 3b. Offerte → overeenkomst (status Offerte)
     if (offerte) {

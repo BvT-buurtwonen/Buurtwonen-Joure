@@ -2,6 +2,11 @@
 
 Gegenereerd uit `apps-script/Versie.gs` (VERSIEGESCHIEDENIS).
 
+## 1.22.2 – 2026-12-08
+
+- Post: nieuwe afhandeling '🛠️ Bestaande melding bijwerken' – status (bijv. Afgehandeld) en notitie in de tijdlijn van een lopende melding; automatisch aangevinkt als het bericht een KLM-nummer noemt, met 'Afgehandeld' voorgesteld als de partij schrijft dat het is opgelost
+- Post: ook nieuwe berichten in een mailgesprek dat een melding is geworden (bijv. Huisman/DGV over Ulohof 19) komen nu als 'Vervolg' binnen, met verwijzing naar de melding
+
 ## 1.22.1 – 2026-12-08
 
 - Post: een nieuw bericht in een mailgesprek dat al in Post stond en is afgehandeld (bijv. een reactie van DGV of Huisman), komt nu als nieuw bericht 'Vervolg: …' binnen; eerder werd de hele draad overgeslagen. Eigen antwoorden (@buurtwonen.nl) tellen niet mee

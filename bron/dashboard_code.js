@@ -1427,6 +1427,23 @@ function vulKlacht(el) {
     b.querySelector('.kTitel').value.trim(), telRuw.split('(')[0].split('/')[0].trim());
 }
 
+/* Bestaande melding bijwerken vanuit Post (sinds 1.22.2): KLM-nummer uit onderwerp/tekst, status voorstellen uit de tekst. */
+function postMelding(p) {
+  const nrs = ((p['Onderwerp'] || '') + ' ' + String(p['Tekst'] || '')).match(/KLM-\d{4}-\d{3}/g) || [];
+  return nrs.map(n => D.meldingen.find(m => m['Melding ID'] === n)).find(Boolean) || null;
+}
+function meldingBlokPost(p) {
+  const m = postMelding(p), t = String(p['Tekst'] || '');
+  const klaar = /afgehandeld|opgelost|verholpen|gereed|uitgevoerd|hersteld|gerepareerd/i.test(t);
+  const lijst = D.meldingen.filter(x => x['Status'] !== 'Afgehandeld' || (m && x['Melding ID'] === m['Melding ID']))
+    .sort((a, b) => String(b['Melding ID']).localeCompare(String(a['Melding ID'])));
+  return `<div class="velden">
+    <div class="veld twee"><label>Melding</label><select id="pMbId"><option value="">– kies –</option>${lijst.map(x => `<option value="${esc(x['Melding ID'])}" ${m && x['Melding ID'] === m['Melding ID'] ? 'selected' : ''}>${esc(x['Melding ID'])} · Ulohôf ${esc(x['Woning'])} · ${esc(x['Titel'])} (${esc(x['Status'])})</option>`).join('')}</select></div>
+    <div class="veld"><label>Nieuwe status</label><select id="pMbStatus"><option value="">ongewijzigd</option>${opties(['Reactie ontvangen', 'In uitvoering', 'Gereed – controleren', 'Afgehandeld'], m ? (klaar ? 'Afgehandeld' : 'Reactie ontvangen') : '')}</select></div>
+    <div class="veld vol"><label>Notitie in de tijdlijn</label><input id="pMbNot" value="${esc(klaar ? (p['Van'] || 'Partij') + ' meldt dat het is afgehandeld.' : 'Reactie van ' + (p['Van'] || 'de partij') + '.')}"></div></div>
+    <div class="dim" style="margin-top:4px">${m ? 'Herkend aan ' + esc(m['Melding ID']) + ' in het bericht.' : 'Geen KLM-nummer gevonden: kies de melding zelf.'}</div>`;
+}
+
 /* Offerte in Post herkennen en velden voorinvullen (sinds 1.17.0) */
 const isOfferteMail = p => /offerte|opdrachtbevestiging|overeenkomst|contractvoorstel|prijsopgave/i.test((p['Onderwerp'] || '') + ' ' + String(p['Tekst'] || '').slice(0, 300));
 function raadKostenpost(t) {
@@ -1479,6 +1496,7 @@ function postVenster(id) {
       ${open ? `
       <div class="velden" style="margin-top:12px"><div class="veld twee"><label>Woning</label><select id="pWon" onchange="document.querySelectorAll('.pk .kTitel').forEach(vulKlacht)">${postWoningOpties(p['Woning'])}</select></div></div>
       <h3 style="font-size:12px;color:var(--grijs);text-transform:uppercase;margin:16px 0 4px">Afhandeling <span style="text-transform:none;font-weight:400">— kies één of meer</span></h3>
+      ${sectie('Mb', '🛠️', 'Bestaande melding bijwerken', 'bijv. de partij meldt dat het is opgelost', meldingBlokPost(p))}
       ${sectie('Kl', '🔧', 'Klacht', 'wordt een melding, eventueel meteen doorgezet', `<div id="pKlachten">${klachtBlok(0, p)}</div>
         <button class="knop grijs klein" style="margin-top:8px" onclick="const n=document.querySelectorAll('.pk').length;$('#pKlachten').insertAdjacentHTML('beforeend',klachtBlok(n,{}))">+ nog een klacht uit dit bericht</button>`)}
       ${sectie('So', '💬', 'Sociaal', 'in het sociaal dossier van de woning, eventueel met een eigen antwoord', `<div class="velden">
@@ -1503,7 +1521,8 @@ function postVenster(id) {
       </div>
       <div class="voet"><button class="knop grijs" onclick="sluitAlles()">Annuleren</button><button class="knop grijs" onclick="postAfhandelen('${esc(id)}', true)">Geen actie</button><button class="knop" id="pOpslaan" onclick="postAfhandelen('${esc(id)}', false)">Afhandelen</button></div>`
       : `</div><div class="voet"><button class="knop grijs" onclick="sluitAlles()">Sluiten</button></div>`}`);
-  if (open && isOfferteMail(p)) { $('#pAOf').checked = true; $('#pBOf').style.display = 'block'; }
+  if (open && isOfferteMail(p) && !postMelding(p)) { $('#pAOf').checked = true; $('#pBOf').style.display = 'block'; }
+  if (open && postMelding(p)) { $('#pAMb').checked = true; $('#pBMb').style.display = 'block'; }
   document.querySelectorAll('.pk .kTitel').forEach(vulKlacht);
   document.querySelectorAll('.kBewTekst').forEach(t => t.addEventListener('input', () => { t.dataset.handmatig = '1'; }));
   $('#pKlachten') && $('#pKlachten').addEventListener('input', e => { if (e.target.classList.contains('kBewTekst')) e.target.dataset.handmatig = '1'; });
@@ -1544,13 +1563,17 @@ async function postAfhandelen(id, geenActie) {
       f.algemeen = { notitie: $('#pAlNot').value.trim(), mailOnderwerp: $('#pAlMailOnd').value.trim(), mailTekst: a.tekst, mailModus: a.modus };
       if (!f.algemeen.notitie && !f.algemeen.mailTekst) { toast('Vul bij algemeen een notitie in of vink het antwoord aan', true); return; }
     }
+    if ($('#pAMb') && $('#pAMb').checked) {
+      f.melding = { id: $('#pMbId').value, status: $('#pMbStatus').value, notitie: $('#pMbNot').value.trim() };
+      if (!f.melding.id) { toast('Kies de melding die je wilt bijwerken', true); return; }
+    }
     if ($('#pAOf') && $('#pAOf').checked) {
       const g = s => $(s).value.trim();
       f.offerte = { leverancier: g('#pOfLev'), omschrijving: g('#pOfOms'), kostenpost: g('#pOfPost'), frequentie: g('#pOfFreq'), bedrag: g('#pOfBedrag'),
         keren: g('#pOfKeren'), verdeelsleutel: g('#pOfSleutel'), contactpersoon: g('#pOfCp'), telefoon: g('#pOfTel'), email: g('#pOfMail'), notitie: g('#pOfNot') };
       if (!f.offerte.leverancier) { toast('Vul bij de offerte de leverancier in', true); return; }
     }
-    if (!f.klachten.length && !f.sociaal && !f.algemeen && !f.offerte) { toast('Kies klacht, sociaal, algemeen en/of offerte — of klik op Geen actie', true); return; }
+    if (!f.klachten.length && !f.sociaal && !f.algemeen && !f.offerte && !f.melding) { toast('Kies een afhandeling — of klik op Geen actie', true); return; }
     if ((f.klachten.length || f.sociaal) && !f.woning) { toast('Kies eerst de woning', true); return; }
   } else if (!confirm('Bericht ' + id + ' afsluiten zonder actie?' + (f.mailWeg ? ' De mail gaat naar de prullenbak.' : ''))) return;
   if ($('#pOpslaan')) $('#pOpslaan').disabled = true;

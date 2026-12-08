@@ -76,8 +76,16 @@ function bewaarMeldingUpdate(u) {
   vereisBeheerder_();
   const lock = LockService.getDocumentLock();
   lock.waitLock(20000);
+  let tekst;
+  try { tekst = meldingBijwerken_(u); } finally { lock.releaseLock(); }
+  vernieuwOverzichtVeilig_();
+  return tekst;
+}
+
+/** Melding bijwerken zonder eigen lock (ook gebruikt vanuit Post). Geeft de bevestigingstekst terug. */
+function meldingBijwerken_(u) {
   const uit = [];
-  try {
+  {
     const naam = CONFIG.TABBLADEN.MELDINGEN;
     const zoek = () => leesTabel_(naam).find(r => r["Melding ID"] === u.id);
     let m = zoek();
@@ -130,10 +138,7 @@ function bewaarMeldingUpdate(u) {
       logRegel_("Melding", m["Woning"], "", u.id, wijzigingen.join("; ") + (notitie ? (wijzigingen.length ? " — " : "") + "notitie: " + notitie : ""));
     }
     sorteerMeldingen_();
-  } finally {
-    lock.releaseLock();
   }
-  vernieuwOverzichtVeilig_();
   return "Melding " + u.id + " is bijgewerkt" + (uit.length ? " (" + uit.join("; ") + ")" : "") + ".";
 }
 

@@ -82,6 +82,7 @@ Verlopen of ingetrokken? Het programma vraagt vanzelf om een nieuwe.
 - E-mail naar partijen en bewoners gaat altijd vanuit **joure@buurtwonen.nl** (gemachtigde mailbox; via "Verzenden als").
   Reply-To = joure@ + de verzender, zodat antwoorden in de eigen mailbox binnenkomen en gekoppeld kunnen worden.
 - Mail uit Gmail: één label `projecten-001-joure` in de mailbox van de gebruiker die het script draait. Elke mail komt eerst
-  in het tabblad **Post** (dashboard → Post); daar kies je klacht, sociaal, algemeen of geen actie. Al opgehaalde mails
+  in het tabblad **Post** (dashboard → Post); daar kies je klacht, sociaal, algemeen of geen actie. De mail blijft in de
+  Gmail-inbox staan (het script archiveert of verplaatst nooit iets). Al opgehaalde mails
   worden herkend aan de Gmail-draad in Post en Meldingen.
 - Dashboard: `…/exec`; administratiepagina (alleen huurbetalingen): `…/exec?pagina=betalingen`.

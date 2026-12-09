@@ -69,8 +69,9 @@ function volgendPostId_() {
 /**
  * Nieuwe mail met het label → regel in Post (status "Te behandelen"). Bijlagen gaan naar een map in Drive.
  * Een mail die al in Post of in Meldingen staat (zelfde Gmail-draad), wordt niet opnieuw opgehaald.
- * Gezocht wordt alleen in mail die nog in de inbox staat of na de vorige controle binnenkwam
- * (verwerkte mail wordt gearchiveerd); "volledig" zoekt alles met het label door.
+ * Gezocht wordt alleen in mail die nog in de inbox staat of na de vorige controle binnenkwam;
+ * "volledig" zoekt alles met het label door.
+ * Mail wordt NOOIT gearchiveerd of verplaatst (1.24.0): hij blijft in de inbox, zodat de gebruiker elk bericht ziet.
  * Geeft {verwerkt, ids, fouten} terug.
  */
 function haalPostUitGmail_(volledig) {
@@ -106,6 +107,8 @@ function haalPostUitGmail_(volledig) {
         const d = draad[t.getId()];
         if (bekend[t.getId()] || threads.length >= 20) return;
         if (d && (d.open || t.getLastMessageDate().getTime() <= d.stand)) return;   // niets nieuws (of nog open in Post)
+        // al eerder bekeken en niet in Post gezet (eigen mail over een melding): niets nieuws sinds toen
+        if (!d && stand[t.getId()] && t.getLastMessageDate().getTime() <= stand[t.getId()]) return;
         threads.push(t);
       });
       if (pagina.length < 100) break;
@@ -133,7 +136,7 @@ function haalPostUitGmail_(volledig) {
         stand[thread.getId()] = thread.getLastMessageDate().getTime();
         // eigen mail over een melding (bericht aan bewoner of partij, via joure@ terug in de inbox): geen post
         if (!vorig && /^\s*(re:\s*)*(uw melding|\[melding) KLM-/i.test(berichten[0].getSubject() || "") &&
-            berichten.every(b => /@buurtwonen\.nl$/i.test(echteAfzender_(b).adres || ""))) { thread.moveToArchive(); return; }
+            berichten.every(b => /@buurtwonen\.nl$/i.test(echteAfzender_(b).adres || ""))) return;   // blijft in de inbox
         const eerste = berichten[0], laatste = berichten[berichten.length - 1];
         const onderwerp = eerste.getSubject() || "(geen onderwerp)";
         const ruw = laatste.getPlainBody() || "";
@@ -153,8 +156,7 @@ function haalPostUitGmail_(volledig) {
           "Woning": woning ? Number(woning) : "", "Bijlagen": map ? map.getUrl() : "", "Gmail-draad": thread.getId(),
           "Status": POST.OPEN
         });
-        thread.moveToArchive();
-        bekend[thread.getId()] = 1;
+        bekend[thread.getId()] = 1;   // niet archiveren: de mail blijft in de inbox
         logRegel_("Post", woning, "", "", id + " binnengekomen: " + onderwerp + " (van " + afzender.email + ")");
         resultaat.verwerkt++; resultaat.ids.push(id);
       } catch (e) {

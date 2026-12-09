@@ -2,6 +2,10 @@
 
 Gegenereerd uit `apps-script/Versie.gs` (VERSIEGESCHIEDENIS).
 
+## 1.24.0 – 2026-12-09
+
+- Post: mail wordt niet meer gearchiveerd na het ophalen. Elk bericht blijft in de Gmail-inbox staan, zodat je niets mist; archiveren doe je zelf
+
 ## 1.23.1 – 2026-12-08
 
 - Post: eigen mails over een melding ('Uw melding KLM-…' aan de bewoner, '[Melding KLM-…]' aan de partij) die via joure@ terugkomen, verschijnen niet meer in Post

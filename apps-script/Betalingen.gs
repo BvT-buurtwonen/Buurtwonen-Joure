@@ -184,6 +184,7 @@ function voegMaandkolomToe_(sleutel) {
     const d = new Date(huidig + "-01T12:00:00"); d.setMonth(d.getMonth() + 1);
     const volgende = maandSleutel_(d);
     blad.insertColumnAfter(k.kol);
+    delete KOPPEN_CACHE_[blad.getName()];                                  // kopregel is veranderd
     const bron = blad.getRange(1, k.kol, blad.getMaxRows(), 1);
     bron.copyTo(blad.getRange(1, k.kol + 1, blad.getMaxRows(), 1));          // opmaak + formules (relatief)
     blad.getRange(CONFIG.KOPRIJ, k.kol + 1).setValue(new Date(volgende + "-01T00:00:00"));

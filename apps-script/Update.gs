@@ -70,6 +70,7 @@ function voerMigratiesUit_() {
       .sort(vergelijkVersie_)
       .forEach(v => {
         lijst[v]();
+        KOPPEN_CACHE_ = {};                 // een migratie kan kolommen toevoegen
         props.setProperty("schemaVersie", v);
         logRegel_("Update", "", "", "", "Migratie " + v + " uitgevoerd");
       });

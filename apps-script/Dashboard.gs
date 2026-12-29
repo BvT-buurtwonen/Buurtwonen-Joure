@@ -109,30 +109,41 @@ function leesLaatste_(naam, n) {
 }
 
 function bouwDashboardGegevens_() {
-  const T = CONFIG.TABBLADEN;
-  // alleen echte woningen (een nummer); toelichtingsregels onder de tabel ("Bron: …") niet meenemen
-  const woningen = leesTabel_(T.WONINGEN).filter(w => w["Nr"] !== "" && w["Nr"] !== null && Number.isInteger(Number(w["Nr"])));
-  const huurders = leesTabel_(T.HUURDERS).filter(h => h["Huurder ID"]);
-  const contracten = leesTabel_(T.CONTRACTEN).filter(c => c["Contract ID"] && c["Woning"] !== "");
-  const meldingen = leesTabel_(T.MELDINGEN).filter(m => m["Melding ID"]).map(m => Object.assign(m, { opvolgenNu: !!moetOpvolgen_(m) }));
-  const log = leesLaatste_(T.LOG, 300).filter(l => l["Tijdstip"]);
-  return schoon_({
-    versie: huidigeVersie_(),
-    gegenereerd: new Date(),
-    gebruiker: Session.getActiveUser().getEmail() || "",
-    uitvoerder: uitvoerder_(), verzendtAlsJoure: !!verzendwijzeJoure_(),
-    sheetUrl: SpreadsheetApp.getActiveSpreadsheet().getUrl(),
-    woningen: woningen, huurders: huurders, contracten: contracten, meldingen: meldingen, log: log, samengevoegd: samengevoegd_(),
-    betalingen: leesBetalingen_(), financieel: leesFinancieel_(),
-    partijen: Object.values(partijen_()),
-    documenten: leesDocumentenVoorDashboard_(),
-    sociaal: sociaalGegevens_(),
-    post: postGegevens_(),
-    energie: (function () { try { return energieGegevens_(); } catch (e) { return { fout: e.message, regels: [], soorten: [] }; } })(),
-    servicekosten: (function () { try { return servicekostenGegevens_(); } catch (e) { return { fout: e.message, overeenkomsten: [], kosten: [], afrekeningen: {}, lijsten: { kostenposten: [], statussen: [], frequenties: {}, sleutels: [], betaaldDoor: [] } }; } })(),
-    woningmappen: JSON.parse(PropertiesService.getDocumentProperties().getProperty("woningmappen") || "{}"),
-    lijsten: { categorie: lijst_("Categorie"), status: STATUSSEN }
-  });
+  const T = CONFIG.TABBLADEN, tijden = {}, start = Date.now();
+  const meet = (k, f) => { const t = Date.now(); try { return f(); } finally { tijden[k] = Date.now() - t; } };
+  const veilig = (f, leeg) => { try { return f(); } catch (e) { return Object.assign({ fout: e.message }, leeg); } };
+  TABEL_CACHE_ = {};                       // elk tabblad één keer lezen tijdens het opbouwen
+  try {
+    // alleen echte woningen (een nummer); toelichtingsregels onder de tabel ("Bron: …") niet meenemen
+    const woningen = meet("woningen", () => leesTabel_(T.WONINGEN).filter(w => w["Nr"] !== "" && w["Nr"] !== null && Number.isInteger(Number(w["Nr"]))));
+    const huurders = meet("huurders", () => leesTabel_(T.HUURDERS).filter(h => h["Huurder ID"]));
+    const contracten = meet("contracten", () => leesTabel_(T.CONTRACTEN).filter(c => c["Contract ID"] && c["Woning"] !== ""));
+    const meldingen = meet("meldingen", () => leesTabel_(T.MELDINGEN).filter(m => m["Melding ID"]).map(m => Object.assign(m, { opvolgenNu: !!moetOpvolgen_(m) })));
+    const log = meet("log", () => leesLaatste_(T.LOG, 300).filter(l => l["Tijdstip"]));
+    const d = {
+      versie: huidigeVersie_(),
+      gegenereerd: new Date(),
+      gebruiker: Session.getActiveUser().getEmail() || "",
+      uitvoerder: uitvoerder_(), verzendtAlsJoure: !!verzendwijzeJoure_(),
+      sheetUrl: SpreadsheetApp.getActiveSpreadsheet().getUrl(),
+      woningen: woningen, huurders: huurders, contracten: contracten, meldingen: meldingen, log: log, samengevoegd: samengevoegd_(),
+      betalingen: meet("betalingen", leesBetalingen_), financieel: meet("financieel", leesFinancieel_),
+      partijen: meet("partijen", () => Object.values(partijen_())),
+      documenten: meet("documenten", leesDocumentenVoorDashboard_),
+      sociaal: meet("sociaal", sociaalGegevens_),
+      post: meet("post", postGegevens_),
+      energie: meet("energie", () => veilig(energieGegevens_, { regels: [], soorten: [] })),
+      servicekosten: meet("servicekosten", () => veilig(servicekostenGegevens_, { overeenkomsten: [], kosten: [], afrekeningen: {}, lijsten: { kostenposten: [], statussen: [], frequenties: {}, sleutels: [], betaaldDoor: [] } })),
+      woningmappen: JSON.parse(PropertiesService.getDocumentProperties().getProperty("woningmappen") || "{}"),
+      lijsten: { categorie: lijst_("Categorie"), status: STATUSSEN }
+    };
+    tijden.totaal = Date.now() - start;
+    d.tijden = tijden;
+    console.log("Dashboard opgebouwd in " + tijden.totaal + " ms: " + JSON.stringify(tijden));
+    return schoon_(d);
+  } finally {
+    TABEL_CACHE_ = null;
+  }
 }
 
 /** Huurbetalingen: { maanden: [yyyy-MM-01…], rijen: [{nr, huurder, perMaand, bedragen: [..]}] } */

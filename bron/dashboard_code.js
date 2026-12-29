@@ -87,7 +87,8 @@ async function vernieuwOpAchtergrond() {
 function verwerk() {
   index();
   const g = new Date(D.gegenereerd + 'T00:00:00');
-  $('#stand').textContent = 'Versie ' + D.versie + ' · bijgewerkt ' + new Date().toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }) + (D.gebruiker ? ' · ' + D.gebruiker : '') + (D.uitvoerder ? ' · mail vanuit ' + (D.verzendtAlsJoure ? 'joure@buurtwonen.nl' + (D.uitvoerder !== 'joure@buurtwonen.nl' ? ' (namens ' + D.uitvoerder + ')' : '') : D.uitvoerder) : '');
+  if (D.tijden) $('#stand').title = 'Opbouwen op de server: ' + Object.keys(D.tijden).map(k => k + ' ' + (D.tijden[k] / 1000).toFixed(1) + ' s').join(' · ');
+  $('#stand').textContent = 'Versie ' + D.versie + ' · bijgewerkt ' + new Date().toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }) + (D.tijden ? ' (' + (D.tijden.totaal / 1000).toFixed(1).replace('.', ',') + ' s)' : '') + (D.gebruiker ? ' · ' + D.gebruiker : '') + (D.uitvoerder ? ' · mail vanuit ' + (D.verzendtAlsJoure ? 'joure@buurtwonen.nl' + (D.uitvoerder !== 'joure@buurtwonen.nl' ? ' (namens ' + D.uitvoerder + ')' : '') : D.uitvoerder) : '');
   let w = document.getElementById('waarschuwing');
   if (!D.verzendtAlsJoure) {
     if (!w) { w = document.createElement('div'); w.id = 'waarschuwing'; w.style.cssText = 'background:var(--rood);color:#fff;padding:10px 24px;font-weight:600'; document.querySelector('nav').after(w); }

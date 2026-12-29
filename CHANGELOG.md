@@ -2,6 +2,11 @@
 
 Gegenereerd uit `apps-script/Versie.gs` (VERSIEGESCHIEDENIS).
 
+## 1.24.2 – 2026-12-29
+
+- Sneller: tijdens het opbouwen van het dashboard wordt elk tabblad maar één keer gelezen (servicekosten, energie en afrekening lazen dezelfde tabbladen opnieuw), kopregels worden onthouden, en nieuwe regels worden in één keer geschreven in plaats van cel voor cel; het zoeken naar de eerste lege rij leest niet meer het hele tabblad
+- De kopregel van het dashboard toont hoe lang het opbouwen duurde (bijv. '(2,4 s)'); met de muis erop zie je per onderdeel de tijd
+
 ## 1.24.1 – 2026-12-29
 
 - Doorzetmail aan MVGM/DGV zakelijk opgezet: aanhef en afzender namens Buurtwonen Exploitatie B.V., referentie en adres, blok 'Garantie en demarcatie' met de toepasselijke garantieonderdelen en termijnen uit de TRO (oplevering 16-03-2026), genummerd verzoek volgens de procedure serviceverzoeken en het bericht van de bewoner als doorgestuurd bericht (met 'Gemeld door' als iemand anders meldde)

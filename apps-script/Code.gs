@@ -45,17 +45,25 @@ function menuOnderdelen_(menu) {
 // ---------------------------------------------------------------- Tabbladen op kolomnaam
 
 /** Leest een tabblad als lijst objecten {kolomnaam: waarde, _rij: n}. */
+// Tijdens het opbouwen van de dashboardgegevens (alleen lezen) wordt elk tabblad maar één keer gelezen.
+let TABEL_CACHE_ = null;
+// Kopregels per tabblad, binnen één uitvoering (worden gewist na migraties, die kolommen kunnen toevoegen).
+let KOPPEN_CACHE_ = {};
+
 function leesTabel_(naam) {
+  if (TABEL_CACHE_ && TABEL_CACHE_[naam]) return TABEL_CACHE_[naam].map(r => Object.assign({}, r));
   const blad = blad_(naam);
   const laatste = blad.getLastRow();
   if (laatste <= CONFIG.KOPRIJ) return [];
   const kop = koppen_(blad);
   const waarden = blad.getRange(CONFIG.KOPRIJ + 1, 1, laatste - CONFIG.KOPRIJ, kop.length).getValues();
-  return waarden.map((r, i) => {
+  const rijen = waarden.map((r, i) => {
     const o = { _rij: CONFIG.KOPRIJ + 1 + i };
     kop.forEach((k, j) => { if (k) o[k] = r[j]; });
     return o;
   });
+  if (TABEL_CACHE_) TABEL_CACHE_[naam] = rijen.map(r => Object.assign({}, r));
+  return rijen;
 }
 
 function blad_(naam) {
@@ -65,7 +73,9 @@ function blad_(naam) {
 }
 
 function koppen_(blad) {
-  return blad.getRange(CONFIG.KOPRIJ, 1, 1, blad.getLastColumn()).getValues()[0].map(k => String(k).trim());
+  const naam = blad.getName();
+  if (!KOPPEN_CACHE_[naam]) KOPPEN_CACHE_[naam] = blad.getRange(CONFIG.KOPRIJ, 1, 1, blad.getLastColumn()).getValues()[0].map(k => String(k).trim());
+  return KOPPEN_CACHE_[naam].slice();
 }
 
 /**
@@ -75,15 +85,23 @@ function koppen_(blad) {
 function voegRijToe_(naam, obj) {
   const blad = blad_(naam);
   const kop = koppen_(blad);
-  const kolA = blad.getRange(CONFIG.KOPRIJ + 1, 1, Math.max(blad.getMaxRows() - CONFIG.KOPRIJ, 1), 1).getValues();
+  // eerste rij met lege kolom A; onder de laatst gebruikte rij is alles leeg, dus alleen tot daar lezen
+  const laatste = Math.max(blad.getLastRow(), CONFIG.KOPRIJ);
+  const kolA = laatste > CONFIG.KOPRIJ ? blad.getRange(CONFIG.KOPRIJ + 1, 1, laatste - CONFIG.KOPRIJ, 1).getValues() : [];
   let rij = kolA.findIndex(r => r[0] === "" || r[0] === null);
-  rij = rij < 0 ? blad.getMaxRows() + 1 : CONFIG.KOPRIJ + 1 + rij;
+  rij = rij < 0 ? laatste + 1 : CONFIG.KOPRIJ + 1 + rij;
   if (rij > blad.getMaxRows()) blad.insertRowsAfter(blad.getMaxRows(), 1);
-  Object.keys(obj).forEach(k => {
+  // aaneengesloten kolommen in één keer schrijven; kolommen die niet meegegeven zijn (bijv. formules) blijven onaangeroerd
+  const kols = Object.keys(obj).map(k => {
     const kol = kop.indexOf(k);
     if (kol < 0) throw new Error("Kolom '" + k + "' bestaat niet in '" + naam + "'.");
-    blad.getRange(rij, kol + 1).setValue(obj[k]);
-  });
+    return [kol, obj[k]];
+  }).sort((a, b) => a[0] - b[0]);
+  for (let i = 0; i < kols.length;) {
+    let j = i; while (j + 1 < kols.length && kols[j + 1][0] === kols[j][0] + 1) j++;
+    blad.getRange(rij, kols[i][0] + 1, 1, j - i + 1).setValues([kols.slice(i, j + 1).map(x => x[1])]);
+    i = j + 1;
+  }
   return rij;
 }
 

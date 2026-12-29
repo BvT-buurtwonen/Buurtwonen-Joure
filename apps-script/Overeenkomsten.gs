@@ -15,6 +15,16 @@
  *  - Voorschot = servicekosten p/m uit het huurcontract × de maanden (naar dagen) dat het contract liep.
  *  - Saldo = voorschot − aandeel: positief = terugbetalen aan de huurder, negatief = bijbetalen.
  * Bedragen zijn inclusief btw (huurders kunnen geen btw verrekenen).
+ *
+ * Grondslag (sinds 1.25.0), zie OVK.TOETS en afrekeningToets_():
+ *  - Masterlease Achmea – Buurtwonen Exploitatie (jan/feb 2025): de verhuurder levert géén zaken en diensten (art. 5.1);
+ *    alle servicekosten regelt Buurtwonen zelf en rekent ze af met de bewoners via de onderhuurovereenkomst
+ *    (ROZ woonruimte 2024, art. 11.24). Gehuurde: 25 woningen ca. 1.347 m² GO + 97 m² gemeenschappelijke ruimte (art. 1.1).
+ *  - Onderhoud/keuring waterinstallatie en legionella (art. 11.18) en brandmeldinstallatie (art. 11.30) zijn voor
+ *    rekening van Buurtwonen; dat is onderhoud, geen servicekosten voor de bewoners.
+ *  - Bewoners: art. 7:259 BW – jaarlijks overzicht uitgesplitst per kostenpost uiterlijk 1 juli; facturen ter inzage.
+ *  - Vanaf 1-1-2027 (Huurcommissie, Wet modernisering servicekosten): glasbewassing van ramen die de huurder niet zelf
+ *    kan bereiken niet meer doorberekenen, ook bij bestaande contracten; contracten vanaf 1-1-2027: gesloten lijst van 8 soorten.
  */
 
 const OVK = {
@@ -32,7 +42,22 @@ const OVK = {
   MAP: "03 Partijen & overeenkomsten",
   FREQUENTIES: { "Eenmalig": 1, "Per week": 52, "Per maand": 12, "Per kwartaal": 4, "Per half jaar": 2, "Per jaar": 1, "Anders": 0 },
   SLEUTELS: ["Gelijk per woning", "Naar m² (GO)", "Niet doorbelasten"],
-  BETAALD_DOOR: ["Buurtwonen (factuur leverancier)", "Eigenaar (in MLA-servicekosten)"]
+  BETAALD_DOOR: ["Buurtwonen (factuur leverancier)", "Eigenaar (in MLA-servicekosten)"],
+  // Gegevens uit de masterlease (art. 1.1)
+  MLA: { woningen: 25, m2: 1347, gemeenschappelijk: 97 },
+  // Toets per kostenpost: mag het naar de bewoners? ja / let op / nee, met toelichting
+  TOETS: {
+    "Energie algemene ruimten": ["ja", "Elektriciteit algemene ruimten (lift, entree, gemeenschappelijke ruimte). Soort 'elektriciteit, gas en water'."],
+    "Water algemene ruimten": ["ja", "Water algemene ruimten. Soort 'elektriciteit, gas en water'."],
+    "Schoonmaak algemene ruimten": ["ja", "Schoonmaak van hal, gangen, trappen en gemeenschappelijke ruimte."],
+    "Glasbewassing": ["ja", "T/m 2026 doorbelastbaar. Vanaf 1-1-2027 alleen ramen die de bewoner zelf kan bereiken; onbereikbare ramen zijn voor Buurtwonen (Huurcommissie, ook bestaande contracten)."],
+    "Tuin- en terreinonderhoud": ["ja", "Onderhoud van groen en terrein (maaien, snoeien, vegen). Aanleg en vervanging niet."],
+    "Onderhoud installaties (lift, brand, deuren)": ["nee", "Onderhoud en keuring van lift, brandmeld- en waterinstallatie is onderhoud, geen servicekosten (masterlease art. 11.18 en 11.30: voor rekening Buurtwonen). Wel doorbelastbaar: alarmtelefoon lift en doormelding naar meldkamer (signaallevering) – boek die onder 'Overig' met omschrijving."],
+    "Huismeester / beheer": ["let op", "Alleen de uren voor de bewoners (toezicht, schoonmaak, klein onderhoud aan gemeenschappelijke delen); onderbouwen met urenverdeling. Beheer en verhuur zijn voor Buurtwonen."],
+    "Afval & containers": ["ja", "Afvoer huisvuil en containers (soort 'toezicht, beveiliging en vuil')."],
+    "Gemeenschappelijke ruimte": ["let op", "Alleen als de ruimte en inrichting bij de huur zijn afgesproken; activiteiten en verbruiksartikelen niet."],
+    "Overig": ["let op", "Onderbouwen per factuur: valt het onder een soort servicekosten uit het Besluit servicekosten?"]
+  }
 };
 
 // ---------------------------------------------------------------- Gegevens voor het dashboard
@@ -343,8 +368,8 @@ function dashboardAfrekeningVastleggen(jaar) {
   rijen.push(["Vastgelegd op " + Utilities.formatDate(new Date(), "Europe/Amsterdam", "dd-MM-yyyy HH:mm") + " door " + (Session.getActiveUser().getEmail() || "") +
     ". Bedragen incl. btw. Saldo positief = terugbetalen aan huurder, negatief = bijbetalen.", "", "", "", "", "", ""]);
   rijen.push(["", "", "", "", "", "", ""]);
-  rijen.push(["Kostenpost", "Begroot (overeenkomsten)", "Werkelijk", "Waarvan door te belasten", "", "", ""]);
-  a.posten.forEach(p => rijen.push([p.kostenpost, p.begroot, p.werkelijk, p.doorbelast, "", "", ""]));
+  rijen.push(["Kostenpost", "Begroot (overeenkomsten)", "Werkelijk", "Waarvan door te belasten", "Toets", "Toelichting", ""]);
+  a.posten.forEach(p => rijen.push([p.kostenpost, p.begroot, p.werkelijk, p.doorbelast, p.toets, p.toelichting, ""]));
   rijen.push(["Totaal", a.totaalBegroot, a.totaalWerkelijk, a.totaalDoorbelast, "", "", ""]);
   rijen.push(["", "", "", "", "", "", ""]);
   const kopPerContract = rijen.length + 1;
@@ -353,7 +378,24 @@ function dashboardAfrekeningVastleggen(jaar) {
     c.saldo >= 0 ? "terugbetalen" : "bijbetalen"]));
   rijen.push(["Totaal", "", "", a.totaalVoorschot, a.totaalAandeel, a.totaalVoorschot - a.totaalAandeel, ""]);
   rijen.push(["Leegstand (voor rekening Buurtwonen)", "", "", "", a.leegstand, "", ""]);
+  rijen.push(["", "", "", "", "", "", ""]);
+  const kopSignalen = rijen.length + 1;
+  rijen.push(["Aandachtspunten", "", "", "", "", "", ""]);
+  a.signalen.forEach(x => rijen.push([x.niveau, x.tekst, "", "", "", "", ""]));
+  rijen.push(["", "", "", "", "", "", ""]);
+  const kopGrondslag = rijen.length + 1;
+  rijen.push(["Grondslag", "", "", "", "", "", ""]);
+  [["Masterlease", "Achmea – Buurtwonen Exploitatie B.V.: de verhuurder levert geen zaken en diensten (art. 5.1). Servicekosten worden door Buurtwonen verzorgd en met de bewoners afgerekend."],
+   ["Onderhuur", "Huurovereenkomst woonruimte (ROZ-model 2024, masterlease art. 11.24); servicekosten op basis van voorschot met jaarlijkse verrekening."],
+   ["Verdeling", "Gelijk per woning of naar m² GO over " + a.woonwoningen + " woonwoningen; naar rato van de huurperiode in dagen; leegstand voor rekening Buurtwonen."],
+   ["Btw", "Bedragen incl. btw; de servicekosten aan bewoners zijn vrijgesteld (bijkomend bij verhuur), Buurtwonen kan de btw niet verrekenen."],
+   ["Onderhoud", "Onderhoud en keuring van lift, brandmeld- en waterinstallatie (masterlease art. 11.18, 11.30 en demarcatielijst bijlage 9) zijn voor Buurtwonen en worden niet doorbelast."],
+   ["Wet", "Art. 7:259 BW: overzicht uitgesplitst per kostenpost uiterlijk 1 juli " + (a.jaar + 1) + "; de bewoner kan de facturen inzien. Geschil: Huurcommissie (art. 7:260 BW)."]
+  ].forEach(g => rijen.push([g[0], g[1], "", "", "", "", ""]));
   b.getRange(1, 1, rijen.length, 7).setValues(rijen);
+  [kopSignalen, kopGrondslag].forEach(r => b.getRange(r, 1, 1, 7).setFontWeight("bold").setFontColor("#0B3D5C").setBorder(false, false, true, false, false, false));
+  b.getRange(kopSignalen + 1, 1, rijen.length - kopSignalen, 1).setFontWeight("bold");
+  b.getRange(5, 6, a.posten.length, 1).setFontSize(9).setFontColor("#6B7785");
   b.getRange(1, 1).setFontSize(16).setFontWeight("bold").setFontColor("#0B3D5C");
   b.getRange(2, 1).setFontSize(9).setFontStyle("italic").setFontColor("#6B7785");
   [4, kopPerContract].forEach(r => b.getRange(r, 1, 1, 7).setFontWeight("bold").setFontColor("#FFFFFF").setBackground("#0079C2"));
@@ -427,15 +469,38 @@ function berekenAfrekening_(jaar, ovk, kosten) {
   let leegstand = 0;
   Object.keys(aandeelWoning).forEach(nr => { leegstand += aandeelWoning[nr] * Math.max(0, dagenJaar - (gedekt[nr] || 0)) / dagenJaar; });
 
-  const lijst = Object.values(posten).map(p => ({ kostenpost: p.kostenpost, begroot: rond2_(p.begroot), werkelijk: rond2_(p.werkelijk), doorbelast: rond2_(p.doorbelast) }))
+  const lijst = Object.values(posten).map(p => ({ kostenpost: p.kostenpost, begroot: rond2_(p.begroot), werkelijk: rond2_(p.werkelijk), doorbelast: rond2_(p.doorbelast),
+      toets: (OVK.TOETS[p.kostenpost] || OVK.TOETS["Overig"])[0], toelichting: (OVK.TOETS[p.kostenpost] || OVK.TOETS["Overig"])[1] }))
     .sort((a, b) => OVK.KOSTENPOSTEN.indexOf(a.kostenpost) - OVK.KOSTENPOSTEN.indexOf(b.kostenpost));
   const som = (l, k) => rond2_(l.reduce((s, x) => s + x[k], 0));
   return {
     jaar: jaar, woonwoningen: woningen.length, somM2: somM2, posten: lijst,
     totaalBegroot: som(lijst, "begroot"), totaalWerkelijk: som(lijst, "werkelijk"), totaalDoorbelast: som(lijst, "doorbelast"),
     perWoningGelijk: woningen.length ? rond2_(gelijk / woningen.length) : 0, perM2: somM2 ? Math.round(perM2 / somM2 * 10000) / 10000 : 0,
-    contracten: contracten, totaalVoorschot: som(contracten, "voorschot"), totaalAandeel: som(contracten, "aandeel"), leegstand: rond2_(leegstand)
+    contracten: contracten, totaalVoorschot: som(contracten, "voorschot"), totaalAandeel: som(contracten, "aandeel"), leegstand: rond2_(leegstand),
+    signalen: afrekeningToets_(jaar, lijst, ovk, woningen.length, somM2)
   };
+}
+
+/** Aandachtspunten bij de afrekening op grond van de masterlease, art. 7:259 BW en het beleid van de Huurcommissie. */
+function afrekeningToets_(jaar, posten, ovk, aantal, somM2) {
+  const s = [], eurS = n => "€ " + rond2_(n).toFixed(2).replace(".", ",");
+  posten.forEach(p => {
+    if (!p.doorbelast) return;
+    if (p.toets === "nee") s.push({ niveau: "fout", tekst: eurS(p.doorbelast) + " onder '" + p.kostenpost + "' wordt doorbelast. " + p.toelichting });
+    else if (p.kostenpost === "Glasbewassing" && jaar >= 2027)
+      s.push({ niveau: "let op", tekst: "Glasbewassing " + jaar + ": ramen die de bewoner niet zelf kan bereiken mogen niet meer worden doorbelast (ook bestaande contracten). Boek dat deel met verdeling 'Niet doorbelasten'." });
+    else if (p.toets === "let op") s.push({ niveau: "let op", tekst: "'" + p.kostenpost + "' (" + eurS(p.doorbelast) + "): " + p.toelichting });
+  });
+  const n = leesTabel_(CONFIG.TABBLADEN.CONTRACTEN).filter(c => c["Contract ID"] && c["Ingangsdatum"] instanceof Date &&
+    c["Ingangsdatum"] >= new Date(2027, 0, 1) && c["Ingangsdatum"].getFullYear() <= jaar).length;
+  if (n) s.push({ niveau: "let op", tekst: n + " huurcontract(en) ingegaan op of na 1-1-2027: daarvoor geldt de gesloten lijst van 8 soorten servicekosten (Wet modernisering servicekosten). Controleer of alle kostenposten daaronder vallen." });
+  ovk.filter(o => o["Betaald door"] === OVK.BETAALD_DOOR[1] && o["Status"] !== "Afgewezen" && o["Status"] !== "Beëindigd").forEach(o =>
+    s.push({ niveau: "let op", tekst: o["ID"] + " staat op 'betaald door eigenaar', maar volgens de masterlease (art. 5.1) levert Achmea geen zaken en diensten. Controleer de overeenkomst." }));
+  if (aantal && aantal !== OVK.MLA.woningen) s.push({ niveau: "info", tekst: "Verdeeld over " + aantal + " woonwoningen; de masterlease noemt " + OVK.MLA.woningen + " woningen." });
+  if (somM2 && Math.abs(somM2 - OVK.MLA.m2) / OVK.MLA.m2 > 0.05) s.push({ niveau: "info", tekst: "Som GO van de woningen is " + Math.round(somM2) + " m²; de masterlease noemt ca. " + OVK.MLA.m2 + " m² (NEN 2580). Van belang bij verdeling 'Naar m² (GO)'." });
+  s.push({ niveau: "info", tekst: "Afrekening " + jaar + " uiterlijk 1 juli " + (jaar + 1) + " naar elke bewoner, uitgesplitst per kostenpost met verdeelsleutel; facturen ter inzage op verzoek (art. 7:259 BW). Administratiekosten: max. € 75 per woning per afrekening (Huurcommissie)." });
+  return s;
 }
 
 // ---------------------------------------------------------------- Hulpfuncties

@@ -118,7 +118,7 @@ function doorzettenMelding_(m, partijCode, versturen) {
   const profiel = huurdersIndex_().opWoning[String(m["Woning"])] || {};
   const fotos = fotosUitMap_(m["Foto's"]);
   stuurMeldingMail_({
-    meldingId: m["Melding ID"], woning: m["Woning"], titel: m["Titel"], omschrijving: m["Omschrijving"],
+    meldingId: m["Melding ID"], woning: m["Woning"], titel: m["Titel"], omschrijving: m["Omschrijving"], melder: m["Melder"] || "",
     datum: m["Datum"] instanceof Date ? m["Datum"] : new Date(), prioriteit: m["Prioriteit"], categorie: m["Categorie"],
     huurder: { naam: m["Melder"] || profiel.naam || "", telefoon: profiel.telefoon || "", email: profiel.email || "", contact: profiel.contact || "" },
     fotos: fotos
@@ -146,7 +146,58 @@ function fotosUitMap_(url) {
   }
 }
 
-/** d = {meldingId, woning, titel, omschrijving, datum, prioriteit, categorie, huurder{}, fotos[]}; p = partij */
+// ---------------------------------------------------------------- Garantie en demarcatie (TRO) in de meldingmail
+
+/** Datum Oplevering-Fonds; alle termijnen uit de TRO rekenen hiervandaan. */
+const OPLEVERING_ = new Date(2026, 2, 16);
+
+/**
+ * Garantieonderdelen uit de TRO (art. 9.10–9.13, bijlage PVE ARE 2024 Garanties) die bij de tekst van een melding passen.
+ * Geeft [{onderdeel, termijn, tot (Date), lopend}] terug; leeg als niets herkend wordt.
+ */
+function garantieBeoordeling_(tekst, peildatum) {
+  const t = String(tekst || "").toLowerCase(), nu = peildatum instanceof Date ? peildatum : new Date();
+  const na = (jaren, maanden) => { const d = new Date(OPLEVERING_); d.setFullYear(d.getFullYear() + (jaren || 0)); d.setMonth(d.getMonth() + (maanden || 0)); return d; };
+  const G = {
+    install: ["Onderhoudsperiode technische installaties (art. 9.10)", "", na(1)],
+    ventLucht: ["Ventilatie lucht- en stankdicht", "3 jaar", na(3)],
+    ventRooster: ["Ventilatieroosters", "5 jaar", na(5)],
+    vocht: ["Optrekkend vocht", "10 jaar", na(10)],
+    natteCel: ["Lekkage en vochtdoorslag in natte cellen en technische ruimten", "6 jaar", na(6)],
+    gevel: ["Gevels wind- en waterdicht", "10 jaar", na(10)],
+    dak: ["Dak wind- en waterdicht", "10 jaar", na(10)],
+    hwa: ["Riolering en hemelwaterafvoer", "5 jaar", na(5)],
+    leuning: ["Leuningen", "5 jaar", na(5)],
+    warmte: ["Warmte- en koude-opwekking storingsvrij", "10 jaar", na(10)],
+    regel: ["Elektrotechnische en werktuigbouwkundige installaties incl. meet- en regelapparatuur", "3 jaar", na(3)],
+    hang: ["Hang- en sluitwerk (functioneren ramen en deuren)", "5 jaar", na(5)],
+    kozijn: ["Aluminium en kunststof kozijnen incl. hang- en sluitwerk", "10 jaar", na(10)],
+    deur: ["Deuren (vervorming)", "5 jaar", na(5)],
+    kraan: ["Kranen", "5 jaar", na(5)],
+    sanitair: ["Keramisch sanitair", "10 jaar", na(10)],
+    lift: ["Transportinstallaties (lift)", "3 jaar", na(3)],
+    tegel: ["Tegelwerk en stucwerk", "6 jaar", na(6)],
+    kit: ["Kitten en neopreen", "5 jaar", na(5)],
+    bestrating: ["Bestrating en beplanting", "1 jaar", na(1)]
+  };
+  const regels = [
+    [/ventilat|afzuig|luchtafvoer|wtw/, ["ventLucht", "ventRooster", "install"]],
+    [/schimmel|vocht|condens/, ["vocht", "natteCel", "gevel", "ventLucht"]],
+    [/regen|hemelwater|regenpijp|goot|balustrade|druip|waterafvoer/, ["hwa", "gevel", "leuning"]],
+    [/lek|lekkage/, ["natteCel", "dak", "hwa"]],
+    [/verwarm|thermostaat|warm water|warmtepomp|radiator|vloerverwarming|regelbalk|cv\b/, ["install", "regel", "warmte"]],
+    [/deur|slot|sleutel|scharnier|raam|kozijn/, ["hang", "kozijn", "deur"]],
+    [/kraan|douche/, ["kraan"]], [/toilet|wastafel|sanitair/, ["sanitair", "kraan"]],
+    [/lift/, ["lift"]], [/tegel|stuc|scheur/, ["tegel", "gevel"]], [/kit|voeg/, ["kit"]],
+    [/elektr|stroom|stopcontact|groep|lamp|verlichting/, ["regel", "install"]],
+    [/bestrating|tegels? buiten|tuin|beplanting|zand/, ["bestrating"]]
+  ];
+  const gekozen = [];
+  regels.forEach(([re, ks]) => { if (re.test(t)) ks.forEach(k => { if (gekozen.indexOf(k) < 0) gekozen.push(k); }); });
+  return gekozen.map(k => ({ onderdeel: G[k][0], termijn: G[k][1], tot: G[k][2], lopend: nu <= G[k][2] }));
+}
+
+/** d = {meldingId, woning, titel, omschrijving, datum, prioriteit, categorie, melder, huurder{}, fotos[]}; p = partij */
 function stuurMeldingMail_(d, p, versturen) {
   const M = CONFIG.MELDINGEN;
   const onderwerp = "[Melding " + d.meldingId + "] Ulohôf " + (d.woning || "?") + " Joure" + (d.titel ? " – " + d.titel : "") +
@@ -154,37 +205,64 @@ function stuurMeldingMail_(d, p, versturen) {
   const rij = (label, waarde, extra) =>
     '<tr><td style="padding:7px 12px;border-bottom:1px solid #eee;width:35%"><strong>' + label + '</strong></td>' +
     '<td style="padding:7px 12px;border-bottom:1px solid #eee;' + (extra || "") + '">' + esc_(waarde) + '</td></tr>';
+  const kop = t => '<tr style="background:#fafafa"><th colspan="2" style="text-align:left;padding:8px 12px;border-bottom:1px solid #ddd">' + t + '</th></tr>';
   let bijlagen = [], fotoTekst = "";
   if (d.fotos && d.fotos.length) {
     const totaal = d.fotos.reduce((s, f) => s + f.getBytes().length, 0);
-    if (totaal <= M.MAX_BIJLAGEN_BYTES) {
-      bijlagen = d.fotos;
-      fotoTekst = d.fotos.length + " foto('s)/bijlage(n) bijgevoegd.";
-    } else {
-      fotoTekst = d.fotos.length + " foto's zijn te groot om mee te sturen; wij sturen ze apart na.";
-    }
+    if (totaal <= M.MAX_BIJLAGEN_BYTES) { bijlagen = d.fotos; fotoTekst = d.fotos.length + " foto('s)/bijlage(n) bijgevoegd."; }
+    else fotoTekst = d.fotos.length + " foto's zijn te groot om mee te sturen; wij sturen ze apart na.";
   }
+  const isDgv = /dgv|groot vroomshoop/i.test((p.code || "") + " " + (p.organisatie || ""));
+  const garantie = garantieBeoordeling_((d.titel || "") + " " + (d.omschrijving || ""), d.datum);
+  const lopend = garantie.filter(g => g.lopend);
+  const fmt = x => Utilities.formatDate(x, "Europe/Amsterdam", "dd-MM-yyyy");
+  const garantieHtml =
+    '<p style="margin-top:18px"><strong>Garantie en demarcatie</strong></p>' +
+    (garantie.length
+      ? '<p style="margin:4px 0">Op basis van de omschrijving zijn de volgende onderdelen uit de Turnkey Realisatieovereenkomst (TRO) van toepassing:</p>' +
+        '<table style="border-collapse:collapse;width:100%;max-width:600px;border:1px solid #ddd;font-size:13px">' +
+        '<tr style="background:#eef4fa"><th style="text-align:left;padding:6px 10px">Onderdeel</th><th style="text-align:left;padding:6px 10px">Termijn</th><th style="text-align:left;padding:6px 10px">Loopt tot</th></tr>' +
+        garantie.map(g => '<tr><td style="padding:6px 10px;border-top:1px solid #eee">' + esc_(g.onderdeel) + '</td><td style="padding:6px 10px;border-top:1px solid #eee">' + esc_(g.termijn || "1 jaar") +
+          '</td><td style="padding:6px 10px;border-top:1px solid #eee;' + (g.lopend ? 'color:#1b7a3a;font-weight:bold' : 'color:#c62828') + '">' + fmt(g.tot) + (g.lopend ? "" : " (verlopen)") + '</td></tr>').join("") +
+        '</table>' +
+        '<p style="margin:8px 0">' + (lopend.length
+          ? 'De melding valt daarmee naar ons oordeel <strong>binnen de garantie</strong>. ' + (isDgv
+            ? 'Wij verzoeken u het gebrek als Realisator te herstellen conform de procedure serviceverzoeken na oplevering.'
+            : 'Wij verzoeken u als beheerder de melding conform de <em>procedure serviceverzoeken na oplevering</em> met een opdrachtbon door te zetten naar De Groot Vroomshoop (DGV) als Realisator, met ons meldingsnummer als referentie.')
+          : 'De genoemde garantietermijnen zijn verstreken; wij verzoeken u de melding als eigenaarsonderhoud te beoordelen. Een gebrek dat eerder binnen de termijn is gemeld, wordt volgens de procedure alsnog als garantie behandeld.') + '</p>'
+      : '<p style="margin:4px 0">Uit de omschrijving is niet direct een garantieonderdeel af te leiden. Wij verzoeken u te beoordelen of het gebrek onder de garantie van de Realisator (TRO) of onder eigenaarsonderhoud valt.</p>') +
+    '<p style="margin:4px 0;font-size:12px;color:#666">Grondslag: TRO Buurtwonen project Joure (Ulohôf), art. 9.10–9.14, bijlage <em>PVE ARE 2024 Garanties</em> en <em>Procedure serviceverzoeken na oplevering</em> (1-11-2022). Oplevering-Fonds ' + fmt(OPLEVERING_) +
+    '; algemene aansprakelijkheid voor zichtbare en onzichtbare gebreken (art. 9.13) tot ' + fmt(new Date(OPLEVERING_.getFullYear() + 5, OPLEVERING_.getMonth(), OPLEVERING_.getDate())) + '. Valt het gebrek onder huurdersonderhoud volgens de demarcatie van het MLA, dan horen wij dat graag met onderbouwing.</p>';
+  const melder = d.melder && d.melder !== d.huurder.naam ? d.melder : "";
   const html =
     '<div style="font-family:Arial,sans-serif;font-size:14px;color:#222;line-height:1.5">' +
-    '<p>Beste ' + esc_(p.contact || p.organisatie) + ',</p>' +
-    '<p>Er is een melding voor complex <strong>' + esc_(M.COMPLEX) + '</strong>. Wil je deze in behandeling nemen?</p>' +
+    '<p>Geachte heer, mevrouw' + (p.contact ? ' (t.a.v. ' + esc_(p.contact) + ')' : '') + ',</p>' +
+    '<p>Namens Buurtwonen Exploitatie B.V., huurder van het complex <strong>' + esc_(M.COMPLEX) + '</strong>, melden wij het volgende serviceverzoek.</p>' +
     '<table style="border-collapse:collapse;width:100%;max-width:600px;margin:14px 0;border:1px solid #ddd">' +
-    '<tr style="background:#eef4fa"><th colspan="2" style="text-align:left;padding:8px 12px;border-bottom:2px solid #0079C2;color:#0B3D5C">Melding ' + esc_(d.meldingId) + '</th></tr>' +
-    rij("Woning", "Ulohôf " + (d.woning || "nader te bepalen"), "font-weight:bold") +
+    '<tr style="background:#eef4fa"><th colspan="2" style="text-align:left;padding:8px 12px;border-bottom:2px solid #0079C2;color:#0B3D5C">Melding ' + esc_(d.meldingId) + (d.titel ? ' – ' + esc_(d.titel) : '') + '</th></tr>' +
+    rij("Referentie", d.meldingId + " (graag vermelden in alle correspondentie)") +
+    rij("Adres", "Ulohôf " + (d.woning || "nader te bepalen") + ", 8501 VW Joure", "font-weight:bold") +
     rij("Datum gemeld", datumTekst_(d.datum)) +
     (d.categorie ? rij("Categorie", d.categorie) : "") +
     rij("Prioriteit", d.prioriteit || "Normaal", d.prioriteit === "Spoed" ? "color:#c62828;font-weight:bold" : "") +
-    '<tr style="background:#fafafa"><th colspan="2" style="text-align:left;padding:8px 12px;border-bottom:1px solid #ddd">Contactgegevens bewoner</th></tr>' +
+    kop("Contactgegevens bewoner (voor het maken van een afspraak)") +
     rij("Naam", d.huurder.naam || "Onbekend") + rij("Telefoon", d.huurder.telefoon || "Onbekend") + rij("E-mail", d.huurder.email || "Onbekend") +
-    (d.huurder.contact ? rij("Contactpersoon", d.huurder.contact) : "") +
-    '</table><p><strong>Omschrijving</strong></p>' +
-    '<div style="background:#f7f9fb;border-left:4px solid #0079C2;padding:12px;margin:10px 0;white-space:pre-line">' +
-    (d.titel ? '<strong>' + esc_(d.titel) + '</strong>\n\n' : "") + esc_(d.omschrijving) + '</div>' +
+    (d.huurder.contact ? rij("Contactpersoon", d.huurder.contact) : "") + (melder ? rij("Gemeld door", melder) : "") +
+    '</table>' + garantieHtml +
+    '<p style="margin-top:18px"><strong>Verzoek</strong></p><ol style="margin:4px 0 0 18px;padding:0">' +
+    '<li>De melding binnen 1 werkdag registreren en ons bevestigen of deze in behandeling wordt genomen.</li>' +
+    '<li>Binnen 1 werkdag contact opnemen met de bewoner voor een afspraak.</li>' +
+    '<li>Ons informeren over de planning en de gereedmelding, en bij een afwijzing de onderbouwing op basis van de garantienormen.</li></ol>' +
+    '<p style="margin-top:18px"><strong>Doorgestuurd bericht van de bewoner</strong></p>' +
+    '<div style="background:#f7f9fb;border-left:4px solid #0079C2;padding:12px;margin:6px 0;white-space:pre-line;font-size:13px">' +
+    '<span style="color:#666">Ontvangen op ' + esc_(datumTekst_(d.datum)) + (melder || d.huurder.naam ? ' van ' + esc_(melder || d.huurder.naam) : '') + ':</span>\n\n' + esc_(d.omschrijving) + '</div>' +
     (fotoTekst ? '<p style="color:#0B3D5C"><strong>📎 ' + esc_(fotoTekst) + '</strong></p>' : "") +
-    '<p>Wil je contact opnemen met de bewoner en ons laten weten wanneer het is opgepakt en afgerond? ' +
-    '<strong>Laat bij je antwoord het meldingsnummer ' + esc_(d.meldingId) + ' in het onderwerp staan.</strong></p>' +
-    '<p>Met vriendelijke groet,<br><strong>Buurtwonen Joure</strong><br><a href="mailto:' + M.MAILBOX + '">' + M.MAILBOX + '</a></p></div>';
-  verstuurOfConcept_(p, onderwerp, "Melding " + d.meldingId + " – Ulohôf " + (d.woning || "?") + "\n\n" + d.omschrijving, html, bijlagen, versturen);
+    '<p>Wij vertrouwen op een spoedige afhandeling. <strong>Vermeld bij uw antwoord meldingsnummer ' + esc_(d.meldingId) + ' in het onderwerp.</strong></p>' +
+    '<p>Met vriendelijke groet,<br><br><strong>Buurtwonen Exploitatie B.V.</strong><br>Team Joure – complex Ulohôf<br><a href="mailto:' + M.MAILBOX + '">' + M.MAILBOX + '</a></p></div>';
+  const platte = "Melding " + d.meldingId + " – Ulohôf " + (d.woning || "?") + "\n\nGarantie: " +
+    (garantie.length ? garantie.map(g => g.onderdeel + " (" + (g.termijn || "1 jaar") + ", t/m " + fmt(g.tot) + ")").join("; ") : "nader te beoordelen") +
+    "\n\nBericht van de bewoner:\n" + d.omschrijving;
+  verstuurOfConcept_(p, onderwerp, platte, html, bijlagen, versturen);
 }
 
 function verstuurOfConcept_(p, onderwerp, platte, html, bijlagen, versturen) {

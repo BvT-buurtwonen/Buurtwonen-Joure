@@ -3,10 +3,18 @@
  * Bij elke nieuwe versie: VERSIE ophogen, regel bovenaan VERSIEGESCHIEDENIS,
  * en zo nodig een migratie (eenmalige aanpassing van tabbladen) toevoegen.
  */
-const VERSIE = "1.24.2";
+const VERSIE = "1.25.0";
 
 // Alleen de laatste vijf versies; de volledige geschiedenis staat in CHANGELOG.md.
 const VERSIEGESCHIEDENIS = [
+  {
+    versie: "1.25.0", datum: "2026-12-29",
+    wijzigingen: [
+      "Afrekening servicekosten volgens de masterlease: per kostenpost een toets (doorbelastbaar / onderbouwen / niet doorbelastbaar) met toelichting; onderhoud en keuring van lift, brandmeld- en waterinstallatie (MLA art. 11.18 en 11.30) worden gesignaleerd als ze worden doorbelast",
+      "Aandachtspunten bij de afrekening: glasbewassing van onbereikbare ramen vanaf 2027 niet meer doorbelasten, huurcontracten vanaf 1-1-2027 (gesloten lijst van 8 soorten), overeenkomsten 'betaald door eigenaar' (MLA art. 5.1: Achmea levert geen diensten), aantal woningen en m² t.o.v. de masterlease, en de termijn van 1 juli (art. 7:259 BW)",
+      "Het tabblad 'Afrekening servicekosten JJJJ' bevat nu ook de toets per kostenpost, de aandachtspunten en een blok Grondslag"
+    ]
+  },
   {
     versie: "1.24.2", datum: "2026-12-29",
     wijzigingen: [
@@ -30,13 +38,6 @@ const VERSIEGESCHIEDENIS = [
     versie: "1.23.1", datum: "2026-12-08",
     wijzigingen: [
       "Post: eigen mails over een melding ('Uw melding KLM-…' aan de bewoner, '[Melding KLM-…]' aan de partij) die via joure@ terugkomen, verschijnen niet meer in Post"
-    ]
-  },
-  {
-    versie: "1.23.0", datum: "2026-12-08",
-    wijzigingen: [
-      "Meldingen samenvoegen: in een melding de knop '⇄ Dubbele melding(en) hierin samenvoegen' – notities, omschrijving en foto's gaan mee, de dubbele worden afgesloten met 'Samengevoegd met …', de tijdlijn toont alles samen",
-      "Reacties van DGV/MVGM op het KLM-nummer van een samengevoegde melding, en berichten in Post die dat nummer noemen, komen voortaan bij de hoofdmelding"
     ]
   }
 ];

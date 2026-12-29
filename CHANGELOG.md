@@ -2,6 +2,12 @@
 
 Gegenereerd uit `apps-script/Versie.gs` (VERSIEGESCHIEDENIS).
 
+## 1.25.0 – 2026-12-29
+
+- Afrekening servicekosten volgens de masterlease: per kostenpost een toets (doorbelastbaar / onderbouwen / niet doorbelastbaar) met toelichting; onderhoud en keuring van lift, brandmeld- en waterinstallatie (MLA art. 11.18 en 11.30) worden gesignaleerd als ze worden doorbelast
+- Aandachtspunten bij de afrekening: glasbewassing van onbereikbare ramen vanaf 2027 niet meer doorbelasten, huurcontracten vanaf 1-1-2027 (gesloten lijst van 8 soorten), overeenkomsten 'betaald door eigenaar' (MLA art. 5.1: Achmea levert geen diensten), aantal woningen en m² t.o.v. de masterlease, en de termijn van 1 juli (art. 7:259 BW)
+- Het tabblad 'Afrekening servicekosten JJJJ' bevat nu ook de toets per kostenpost, de aandachtspunten en een blok Grondslag
+
 ## 1.24.2 – 2026-12-29
 
 - Sneller: tijdens het opbouwen van het dashboard wordt elk tabblad maar één keer gelezen (servicekosten, energie en afrekening lazen dezelfde tabbladen opnieuw), kopregels worden onthouden, en nieuwe regels worden in één keer geschreven in plaats van cel voor cel; het zoeken naar de eerste lege rij leest niet meer het hele tabblad

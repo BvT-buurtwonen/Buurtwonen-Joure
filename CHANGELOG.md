@@ -2,6 +2,10 @@
 
 Gegenereerd uit `apps-script/Versie.gs` (VERSIEGESCHIEDENIS).
 
+## 1.24.1 – 2026-12-29
+
+- Doorzetmail aan MVGM/DGV zakelijk opgezet: aanhef en afzender namens Buurtwonen Exploitatie B.V., referentie en adres, blok 'Garantie en demarcatie' met de toepasselijke garantieonderdelen en termijnen uit de TRO (oplevering 16-03-2026), genummerd verzoek volgens de procedure serviceverzoeken en het bericht van de bewoner als doorgestuurd bericht (met 'Gemeld door' als iemand anders meldde)
+
 ## 1.24.0 – 2026-12-09
 
 - Post: mail wordt niet meer gearchiveerd na het ophalen. Elk bericht blijft in de Gmail-inbox staan, zodat je niets mist; archiveren doe je zelf

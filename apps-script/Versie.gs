@@ -3,10 +3,16 @@
  * Bij elke nieuwe versie: VERSIE ophogen, regel bovenaan VERSIEGESCHIEDENIS,
  * en zo nodig een migratie (eenmalige aanpassing van tabbladen) toevoegen.
  */
-const VERSIE = "1.24.0";
+const VERSIE = "1.24.1";
 
 // Alleen de laatste vijf versies; de volledige geschiedenis staat in CHANGELOG.md.
 const VERSIEGESCHIEDENIS = [
+  {
+    versie: "1.24.1", datum: "2026-12-29",
+    wijzigingen: [
+      "Doorzetmail aan MVGM/DGV zakelijk opgezet: aanhef en afzender namens Buurtwonen Exploitatie B.V., referentie en adres, blok 'Garantie en demarcatie' met de toepasselijke garantieonderdelen en termijnen uit de TRO (oplevering 16-03-2026), genummerd verzoek volgens de procedure serviceverzoeken en het bericht van de bewoner als doorgestuurd bericht (met 'Gemeld door' als iemand anders meldde)"
+    ]
+  },
   {
     versie: "1.24.0", datum: "2026-12-09",
     wijzigingen: [
@@ -31,12 +37,6 @@ const VERSIEGESCHIEDENIS = [
     wijzigingen: [
       "Post: nieuwe afhandeling '🛠️ Bestaande melding bijwerken' – status (bijv. Afgehandeld) en notitie in de tijdlijn van een lopende melding; automatisch aangevinkt als het bericht een KLM-nummer noemt, met 'Afgehandeld' voorgesteld als de partij schrijft dat het is opgelost",
       "Post: ook nieuwe berichten in een mailgesprek dat een melding is geworden (bijv. Huisman/DGV over Ulohof 19) komen nu als 'Vervolg' binnen, met verwijzing naar de melding"
-    ]
-  },
-  {
-    versie: "1.22.1", datum: "2026-12-08",
-    wijzigingen: [
-      "Post: een nieuw bericht in een mailgesprek dat al in Post stond en is afgehandeld (bijv. een reactie van DGV of Huisman), komt nu als nieuw bericht 'Vervolg: …' binnen; eerder werd de hele draad overgeslagen. Eigen antwoorden (@buurtwonen.nl) tellen niet mee"
     ]
   }
 ];
